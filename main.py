@@ -142,3 +142,117 @@ def api_news(market: str = "IN", days: int = 1):
 
 for _p, _f in [("/", "index.html"), ("/manifest.json", "manifest.json"), ("/sw.js", "sw.js"), ("/icon.svg", "icon.svg")]:
     app.add_api_route(_p, (lambda f=_f: FileResponse(f)), methods=["GET"], include_in_schema=False)
+
+
+# ================= v2: charts, search, live quotes, long-term picks =================
+import io
+from concurrent.futures import ThreadPoolExecutor
+UNIV = []; LT = dict(rows=[], done=0, total=0)
+RNG = {"1d": ("1d", "1m"), "5d": ("5d", "5m"), "1mo": ("1mo", "30m"), "6mo": ("6mo", "1d"), "1y": ("1y", "1d"), "5y": ("5y", "1wk")}
+
+
+def load_universe():
+    global UNIV
+    try:   # every NSE-listed equity; falls back to the built-in list if NSE blocks the server
+        raw = urllib.request.urlopen(urllib.request.Request(
+            "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv", headers=UA), timeout=25).read().decode()
+        df = pd.read_csv(io.StringIO(raw)); df.columns = [c.strip() for c in df.columns]
+        UNIV = [s.strip() for s in df[df["SERIES"].str.strip() == "EQ"]["SYMBOL"]]
+    except Exception:
+        UNIV = list(sc.STOCKS)
+
+
+def rsi(c, n=14):
+    d = c.diff(); up = d.clip(lower=0).rolling(n).mean(); dn = (-d.clip(upper=0)).rolling(n).mean()
+    return float(100 - 100 / (1 + (up / dn).iloc[-1]))
+
+
+def lt_score(s, df):
+    c, v = df["Close"].dropna(), df["Volume"].dropna()
+    if len(c) < 200 or c.iloc[-1] < 20 or v.tail(20).mean() < 50000: return None
+    p = float(c.iloc[-1]); m50, m200 = float(c.tail(50).mean()), float(c.tail(200).mean())
+    r6, r12 = p / float(c.iloc[-126]) - 1, p / float(c.iloc[0]) - 1
+    hi, vol, rs = float(c.tail(250).max()), float(c.pct_change().tail(120).std() * 16), rsi(c)
+    n, why = 0, []
+    if p > m200: n += 2; why.append("above 200-day average")
+    if m50 > m200: n += 1; why.append("50-day above 200-day (uptrend)")
+    if r6 > .10: n += 1; why.append(f"6-month +{r6*100:.0f}%")
+    if r12 > .15: n += 1; why.append(f"1-year +{r12*100:.0f}%")
+    if p > .85 * hi: n += 1; why.append("near 52-week high")
+    if vol < .35: n += 1; why.append("steady, low volatility")
+    if 40 <= rs <= 68: n += 1
+    elif rs > 75: n -= 1; why.append("overbought, better to wait for a dip")
+    return dict(Stock=s, Price=round(p, 2), Score=n, Why=", ".join(why), RSI=round(rs),
+                Ret6m=round(r6 * 100, 1), Ret12m=round(r12 * 100, 1),
+                Zone=[round(min(p, m50) * .99, 2), round(p * 1.01, 2)],
+                Stop=round(max(m200 * .97, p * .8), 2), Review=round(p * 1.25, 2))
+
+
+def lt_worker():
+    load_universe()
+    while True:
+        rows = {}; LT["total"] = len(UNIV)
+        for i in range(0, len(UNIV), 40):
+            b = UNIV[i:i + 40]
+            try:
+                d = yf.download([s + ".NS" for s in b], period="1y", interval="1d", group_by="ticker",
+                                progress=False, threads=True, auto_adjust=True)
+                for s in b:
+                    try:
+                        r = lt_score(s, d[s + ".NS"])
+                        if r and r["Score"] >= 5: rows[s] = r
+                    except Exception: pass
+            except Exception: pass
+            LT["done"] = min(i + 40, len(UNIV))
+            LT["rows"] = sorted(rows.values(), key=lambda r: (-r["Score"], -r["Ret6m"]))[:40]
+            time.sleep(2)
+        for r in LT["rows"][:15]:   # fundamentals check on the best candidates
+            try:
+                inf = yf.Ticker(r["Stock"] + ".NS").info
+                pe, roe, de = inf.get("trailingPE"), inf.get("returnOnEquity"), inf.get("debtToEquity")
+                if pe: r["PE"] = round(pe, 1); r["Score"] += 1 if pe < 40 else 0
+                if roe: r["ROE"] = round(roe * 100, 1); r["Score"] += 1 if roe > .15 else 0
+                if de is not None and de < 100: r["Score"] += 1; r["Why"] += ", low debt"
+            except Exception: pass
+        LT["rows"].sort(key=lambda r: (-r["Score"], -r["Ret6m"]))
+        time.sleep(6 * 3600)
+
+
+threading.Thread(target=lt_worker, daemon=True).start()
+
+
+@app.get("/api/longterm")
+def api_lt(): return LT
+
+
+@app.get("/api/search")
+def api_search(q: str):
+    try: qs = yf.Search(q, max_results=12).quotes
+    except Exception: qs = []
+    return [dict(t=x["symbol"], n=x.get("shortname") or x.get("longname"), ex=x.get("exchDisp"))
+            for x in qs if x.get("quoteType") == "EQUITY"]
+
+
+@app.get("/api/quotes")
+def api_quotes(t: str):
+    def one(s):
+        try:
+            f = yf.Ticker(s).fast_info; p, pc = float(f["last_price"]), float(f["previous_close"])
+            return dict(t=s, p=round(p, 2), ch=round((p / pc - 1) * 100, 2))
+        except Exception: return dict(t=s)
+    with ThreadPoolExecutor(8) as ex: return list(ex.map(one, t.split(",")[:30]))
+
+
+@app.get("/api/chart")
+def api_chart(t: str, range: str = "1d"):
+    p, i = RNG.get(range, RNG["1d"])
+    df = yf.Ticker(t).history(period=p, interval=i, auto_adjust=False).dropna(subset=["Close"])
+    c, v = [], []
+    for ix, r in df.iterrows():
+        tm = ix.strftime("%Y-%m-%d") if i in ("1d", "1wk") and range != "1d" else int(ix.timestamp() + ix.utcoffset().total_seconds())
+        c.append(dict(time=tm, open=round(r.Open, 2), high=round(r.High, 2), low=round(r.Low, 2), close=round(r.Close, 2)))
+        v.append(dict(time=tm, value=float(r.Volume), color="#22c55e66" if r.Close >= r.Open else "#ef444466"))
+    pc = None
+    try: pc = float(yf.Ticker(t).fast_info["previous_close"])
+    except Exception: pass
+    return dict(c=c, v=v, pc=pc)
