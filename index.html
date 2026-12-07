@@ -1,87 +1,104 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b1220"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg">
+<meta name="theme-color" content="#00b386"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg">
 <title>Stock Radar</title><script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-:root{--bg:#0b1220;--card:#131c2e;--tx:#e6edf7;--mu:#8a99b3;--g:#22c55e;--r:#ef4444;--b:#2a3550}
-@media(prefers-color-scheme:light){:root{--bg:#f4f6fb;--card:#fff;--tx:#14203a;--mu:#5b6985;--b:#d9e0ee}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-header{position:sticky;top:0;background:var(--bg);padding:12px 14px 6px;z-index:5;border-bottom:1px solid var(--b)}
-h1{font-size:19px;margin:0 0 8px}.row{display:flex;gap:6px;flex-wrap:wrap}
-button,select,input{background:var(--card);color:var(--tx);border:1px solid var(--b);border-radius:10px;padding:8px 12px;font:inherit}
-button.on{background:var(--g);color:#04210f;border-color:var(--g);font-weight:600}
-main{padding:10px 14px 60px;max-width:640px;margin:auto}@media(min-width:900px){main{max-width:1100px;display:grid;grid-template-columns:1fr 1fr;gap:0 14px;align-items:start}main>p,main>.row{grid-column:1/-1}main>.c:only-child{grid-column:1/-1;max-width:640px}header{padding-left:max(14px,calc(50% - 550px));padding-right:14px}}
+:root{--bg:#fff;--card:#fff;--tx:#44475b;--hd:#1c1e2a;--mu:#7c7e8c;--g:#00b386;--r:#eb5b3c;--b:#e8e8ec;--sf:#f6f6f9}
+@media(prefers-color-scheme:dark){:root{--bg:#121214;--card:#1b1b1f;--tx:#d5d6df;--hd:#fff;--mu:#8c8e9b;--b:#2b2b31;--sf:#1b1b1f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px system-ui,sans-serif;padding:0 0 76px}
+header{position:sticky;top:0;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 16px 8px;z-index:5;border-bottom:1px solid var(--b)}
+h1{font-size:20px;margin:0;color:var(--hd)}h3{margin:18px 0 4px;color:var(--hd);font-size:16px}
+button,select,input{background:var(--sf);color:var(--tx);border:1px solid var(--b);border-radius:10px;padding:9px 13px;font:inherit}
+button.on,a.btn.on{background:var(--g);color:#fff;border-color:var(--g);font-weight:600}
+a.btn{border:1px solid var(--b);border-radius:10px;padding:8px 14px;display:inline-block;text-decoration:none;color:inherit}
+main{padding:6px 16px;max-width:760px;margin:auto}.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .c{background:var(--card);border:1px solid var(--b);border-radius:14px;padding:12px;margin:10px 0}
-.t{display:flex;justify-content:space-between;align-items:center;font-weight:700}.B{color:var(--g)}.S{color:var(--r)}
-.g{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0;text-align:center}.g div{background:var(--bg);border-radius:8px;padding:6px}.g small{display:block;color:var(--mu);font-size:11px}
-.mu{color:var(--mu);font-size:12.5px}.pill{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--b)}
-a{color:inherit;text-decoration:none}label{font-size:13px;color:var(--mu);display:block;margin:8px 0 3px}input{width:100%}
-#md{display:none;position:fixed;inset:0;background:var(--bg);z-index:20;overflow:auto;padding:env(safe-area-inset-top) 14px 20px}#md>div{max-width:900px;margin:auto}#cv{width:100%;height:340px}</style></head><body>
-<header><h1>📈 Stock Radar <span class="mu" id="tone"></span></h1>
-<div class="row" id="mk"></div>
-<div class="row" style="margin-top:6px"><button id="tS" class="on">Signals</button><button id="tL">Long-term</button><button id="tQ">Watchlist</button><button id="tN">News</button><button id="tC">Settings</button><button id="rf">🔄</button></div></header>
-<main id="v"></main><div id="md"><div><div class="row" style="margin:12px 0;justify-content:space-between"><button onclick="cl()">← Back</button><b id="mt"></b><button id="st" onclick="star()">☆</button></div><div id="mp" style="font-size:22px;font-weight:700;margin:6px 0"></div><div class="row" id="rg" style="margin-bottom:8px"><button data-r="1d" onclick="setR('1d')">1D live</button><button data-r="5d" onclick="setR('5d')">5D</button><button data-r="1mo" onclick="setR('1mo')">1M</button><button data-r="6mo" onclick="setR('6mo')">6M</button><button data-r="1y" onclick="setR('1y')">1Y</button><button data-r="5y" onclick="setR('5y')">5Y</button></div><div id="cv"></div><p class="mu">Prices from Yahoo Finance; NSE/BSE data can be delayed by a few minutes. Chart refreshes every 15 s.</p></div></div>
+.t,.rw{display:flex;justify-content:space-between;align-items:center;gap:8px}.t{font-weight:700;color:var(--hd)}.rw{padding:12px 0;border-bottom:1px solid var(--b);cursor:pointer}
+.B{color:var(--g)}.S{color:var(--r)}.mu{color:var(--mu);font-size:12.5px}.pill{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--b)}
+.g{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0;text-align:center}.g div{background:var(--sf);border-radius:8px;padding:7px 4px}.g small{display:block;color:var(--mu);font-size:11px}
+.idx{display:flex;gap:8px;overflow-x:auto}.idx .c{min-width:130px;margin:6px 0}
+.bar{height:6px;background:var(--b);border-radius:9px;position:relative;margin:10px 6px}.bar i{position:absolute;top:-4px;width:5px;height:14px;background:var(--g);border-radius:3px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--bg);border-top:1px solid var(--b);padding:6px 0 calc(6px + env(safe-area-inset-bottom));z-index:9}
+nav div{flex:1;text-align:center;font-size:11px;color:var(--mu);cursor:pointer}nav b{display:block;font-size:20px}nav .on{color:var(--g);font-weight:700}
+label{font-size:13px;color:var(--mu);display:block;margin:8px 0 3px}input{width:100%}
+#md{display:none;position:fixed;inset:0;background:var(--bg);z-index:20;overflow:auto;padding:env(safe-area-inset-top) 16px 30px}#md>div{max-width:820px;margin:auto}#cv{width:100%;height:340px}
+</style></head><body>
+<header><h1>📈 Stock Radar <span class="mu" id="tone"></span></h1></header>
+<main id="v"></main><nav id="nv"></nav>
+<div id="md"><div><div class="row" style="justify-content:space-between"><button onclick="cl()">← Back</button><b id="mt" style="color:var(--hd)"></b><span><button onclick="addpf()">＋ Portfolio</button> <button id="st" onclick="star()">☆</button></span></div>
+<div id="mp" style="font-size:24px;font-weight:700;color:var(--hd)"></div><div class="row" id="rg"></div><div id="cv"></div><div id="dt"></div>
+<p class="mu">Yahoo Finance data; NSE/BSE can be a few minutes delayed. Chart refreshes every 15 s. Screening aid, not investment advice.</p></div></div>
 <script>
-const $=s=>document.querySelector(s),K='sr_cfg';
-let cfg=Object.assign({m:'IN',base:'',min:3,lo:'',hi:'',cap:'',extra:'',days:1,tab:'S',notif:false,wl:["RELIANCE.NS","TCS.NS"]},JSON.parse(localStorage.getItem(K)||'{}'));
-const save=()=>localStorage.setItem(K,JSON.stringify(cfg)),api=p=>(cfg.base||'')+p;
-const seen=new Set(JSON.parse(sessionStorage.getItem('seen')||'[]'));
-function tabs(){['S','L','Q','N','C'].forEach(t=>$('#t'+t).className=cfg.tab==t?'on':'');
- $('#mk').innerHTML=['IN','US','UK'].map(m=>`<button class="${cfg.m==m?'on':''}" onclick="cfg.m='${m}';save();go()">${{IN:'🇮🇳 India',US:'🇺🇸 US',UK:'🇬🇧 UK'}[m]}</button>`).join('')}
-const tn=t=>t>0?'🟢 positive':t<0?'🔴 negative':'⚪ neutral';
-async function go(){tabs();const v=$('#v');
- if(cfg.tab=='C')return settings();
- v.innerHTML='<p class="mu">Loading…</p>';
- try{ if(cfg.tab=='S')await sig(v);else if(cfg.tab=='L')await lt(v);else if(cfg.tab=='Q')wl(v);else await nws(v)}catch(e){v.innerHTML='<p class="mu">Could not reach server. Check Settings → Server URL.<br>'+e+'</p>'}}
-async function sig(v){const d=await(await fetch(api(`/api/scan?market=${cfg.m}&extra=${encodeURIComponent(cfg.extra)}`))).json();
- $('#tone').textContent='news '+tn(d.tone);
- let rows=d.signals.filter(r=>Math.abs(r.Score)>=cfg.min&&(r.Signal=='BUY'||r.Signal=='SELL'));
- if(cfg.lo)rows=rows.filter(r=>r.Price>=+cfg.lo);if(cfg.hi)rows=rows.filter(r=>r.Price<=+cfg.hi);
- v.innerHTML=`<p class="mu">${new Date(d.at*1000).toLocaleTimeString()} · ${d.headlines} fresh headlines · screening aid, not advice. Always use the stop-loss.</p>`+
+const $=s=>document.querySelector(s),K='sr_cfg',SFX={IN:'.NS',US:'',UK:'.L'};
+let cfg=Object.assign({m:'IN',base:'',min:3,lo:'',hi:'',cap:'',extra:'',days:1,tab:'E',notif:false,wl:['RELIANCE.NS','TCS.NS'],pf:[]},JSON.parse(localStorage.getItem(K)||'{}'));
+const save=()=>localStorage.setItem(K,JSON.stringify(cfg)),api=p=>(cfg.base||'')+p,seen=new Set(JSON.parse(sessionStorage.getItem('seen')||'[]'));
+const f=n=>n==null||isNaN(n)?'–':(+n).toLocaleString('en-IN',{maximumFractionDigits:2}),pc=n=>n==null?'–':(n*100).toFixed(1)+'%',cap=n=>n==null?'–':new Intl.NumberFormat('en',{notation:'compact'}).format(n);
+const J=u=>fetch(api(u)).then(r=>r.json()),tn=t=>t>0?'🟢 positive':t<0?'🔴 negative':'⚪ neutral';
+const bk=()=>'<div class="row"><button onclick="cfg.tab=\'M\';go()">← More</button></div>';
+const sec=(t,a)=>`<h3>${t}</h3>${a.length?a.join(''):'<p class="mu">Nothing to show right now.</p>'}`;
+const rw=(t,n,p,ch,sub)=>`<div class="rw" onclick="chart('${t}','${n}')"><div><b style="color:var(--hd)">${n}</b><div class="mu">${sub||t}</div></div><div style="text-align:right">${f(p)}<div class="${ch>=0?'B':'S'}">${ch!=null?(ch>=0?'+':'')+(+ch).toFixed(2)+'%':''}</div></div></div>`;
+const NAV=[['E','🔍','Explore'],['S','⚡','Intraday'],['L','🌱','Long-term'],['Q','⭐','Watchlist'],['M','☰','More']];
+function tabs(){const a=['E','S','L','Q'].includes(cfg.tab)?cfg.tab:'M';$('#nv').innerHTML=NAV.map(([k,i,n])=>`<div class="${a==k?'on':''}" onclick="cfg.tab='${k}';save();go()"><b>${i}</b>${n}</div>`).join('')}
+async function go(){tabs();const v=$('#v');if(cfg.tab=='Q')return wl(v);if(cfg.tab=='M')return more(v);if(cfg.tab=='C')return settings(v);if(cfg.tab=='P')return pf(v);
+ v.innerHTML='<p class="mu">Loading…</p>';const F={E:ex,S:sig,L:lt,I:ipo,N:nws}[cfg.tab];try{await F(v)}catch(e){v.innerHTML='<p class="mu">Could not load. Server may be waking up (wait 30 s and tap again), or check Settings → Server URL.<br>'+e+'</p>'}}
+function more(v){v.innerHTML=[['I','🆕 IPOs (open, upcoming, closed)'],['N','📰 Market news'],['P','💼 My portfolio'],['C','⚙️ Settings']].map(([k,n])=>`<div class="rw" onclick="cfg.tab='${k}';go()"><b style="color:var(--hd)">${n}</b><span>›</span></div>`).join('')}
+async function ex(v){const[m,s]=await Promise.all([J('/api/market'),J('/api/scan?market=IN')]);
+ const N={'^NSEI':'Nifty 50','^BSESN':'Sensex','^NSEBANK':'Bank Nifty','^GSPC':'S&P 500','^IXIC':'Nasdaq','^FTSE':'FTSE 100'},sg=s.signals||[],mv=m.mv||{};
+ const sr=x=>rw(x.Stock+'.NS',x.Stock,x.Price,null,x.Why);
+ v.innerHTML=`<p class="mu">${m.open?'🟢 NSE market open · live':'🔴 NSE market closed · showing last session. Live signals resume 9:15 AM IST, Mon–Fri'}</p><div class="idx">${(m.idx||[]).map(x=>`<div class="c"><div class="mu">${N[x.t]||x.t}</div><b style="color:var(--hd)">${f(x.p)}</b><div class="${x.ch>=0?'B':'S'}">${x.ch>=0?'+':''}${x.ch}%</div></div>`).join('')}</div>`+
+ sec('FII / DII activity today (₹ crore, NSE)',(m.fii||[]).map(x=>`<div class="rw"><b>${String(x.category).replace(/[*]/g,'').trim()}</b><span class="mu">Buy ${f(x.buyValue)} · Sell ${f(x.sellValue)}</span><b class="${+x.netValue>=0?'B':'S'}">${f(x.netValue)}</b></div>`))+
+ sec('🟢 Buyers dominating (intraday)',sg.filter(r=>r.Signal=='BUY').slice(0,5).map(sr))+sec('🔴 Sellers dominating (intraday)',sg.filter(r=>r.Signal=='SELL').slice(0,5).map(sr))+
+ sec('Most active (by traded value)',(m.act&&m.act.length?m.act.map(x=>rw(x.n+'.NS',x.n,x.p,x.ch,'Vol '+f(x.v))):(mv.va||[]).map(x=>rw(x.t,x.n,x.p,x.ch,'Vol '+f(x.v)))))+
+ sec('Top gainers',(mv.g||[]).map(x=>rw(x.t,x.n,x.p,x.ch)))+sec('Top losers',(mv.l||[]).map(x=>rw(x.t,x.n,x.p,x.ch)))+
+ '<p class="mu">Buyers/sellers = our price+volume scan of liquid stocks. NSE sections show only if NSE allows the server to read them.</p>'}
+async function sig(v){const d=await J(`/api/scan?market=${cfg.m}&extra=${encodeURIComponent(cfg.extra)}`);$('#tone').textContent='news '+tn(d.tone);
+ let rows=d.signals.filter(r=>Math.abs(r.Score)>=cfg.min&&(r.Signal=='BUY'||r.Signal=='SELL'));if(cfg.lo)rows=rows.filter(r=>r.Price>=+cfg.lo);if(cfg.hi)rows=rows.filter(r=>r.Price<=+cfg.hi);
+ v.innerHTML=`<div class="row">${['IN','US','UK'].map(m=>`<button class="${cfg.m==m?'on':''}" onclick="cfg.m='${m}';save();go()">${{IN:'🇮🇳 India',US:'🇺🇸 US',UK:'🇬🇧 UK'}[m]}</button>`).join('')}</div><p class="mu">${new Date(d.at*1000).toLocaleTimeString()} · ${d.headlines} fresh headlines · screening aid, not advice. Use the stop-loss.</p>`+
  (rows.map(r=>{const q=cfg.cap?Math.floor(cfg.cap/r.Price):0,k=r.Signal=='BUY'?'B':'S';
-  if(cfg.notif&&Notification.permission=='granted'){const id=r.Stock+r.Signal+new Date().toDateString();if(!seen.has(id)&&Math.abs(r.Score)>=4){seen.add(id);sessionStorage.setItem('seen',JSON.stringify([...seen]));
-   navigator.serviceWorker.ready.then(g=>g.showNotification(`${r.Signal} ${r.Stock}`,{body:`Range ${r.Cur}${r.From}–${r.To} · SL ${r.StopLoss} · Target ${r.Target}`,icon:'icon.svg'}))}}
-  return `<div class="c" style="cursor:pointer" onclick="chart('${r.Stock}'+SFX[cfg.m],'${r.Stock}')"><div class="t"><span class="${k}">${r.Signal=='BUY'?'🟢 BUY':'🔴 SELL'} ${r.Stock}</span><span class="pill">score ${r.Score}</span></div>
-  <div class="mu">Now ${r.Cur} ${r.Price}</div>
+  if(cfg.notif&&Notification.permission=='granted'){const id=r.Stock+r.Signal+new Date().toDateString();if(!seen.has(id)&&Math.abs(r.Score)>=4){seen.add(id);sessionStorage.setItem('seen',JSON.stringify([...seen]));navigator.serviceWorker.ready.then(g=>g.showNotification(`${r.Signal} ${r.Stock}`,{body:`Range ${r.Cur}${r.From}–${r.To} · SL ${r.StopLoss} · Target ${r.Target}`,icon:'icon.svg'}))}}
+  return `<div class="c" style="cursor:pointer" onclick="chart('${r.Stock}'+SFX[cfg.m],'${r.Stock}')"><div class="t"><span class="${k}">${r.Signal} ${r.Stock}</span><span class="pill">score ${r.Score}</span></div><div class="mu">Now ${r.Cur} ${r.Price}</div>
   <div class="g"><div><small>${r.Signal} range</small>${r.From}–${r.To}</div><div><small>Stop-loss</small>${r.StopLoss}</div><div><small>Target</small>${r.Target}</div></div>
-  <div class="mu">${r.Why}${q?` · ≈${q} shares for your budget`:''}</div>
-  <div class="mu">VWAP ${r.VWAP} · big-volume price ${r['BigVolPrice(POC)']} · vol ${r.VolRatio}x</div>
-  ${r.News.length?`<div class="mu">📰 ${r.News.join(' | ')}</div>`:''}</div>`}).join('')||'<div class="c mu">No strong setups right now (or market closed). Lower the strictness in Settings.</div>')}
-async function nws(v){const d=await(await fetch(api(`/api/news?market=${cfg.m}&days=${cfg.days}`))).json();$('#tone').textContent='news '+tn(d.tone);
- v.innerHTML=`<div class="row"><select onchange="cfg.days=+this.value;save();go()">${[[1,'Today'],[3,'3 days'],[7,'7 days'],[30,'30 days']].map(([a,b])=>`<option value="${a}" ${cfg.days==a?'selected':''}>${b}</option>`).join('')}</select></div>`+
- (d.items.map(a=>`<a class="c" style="display:block" href="${a.link||'#'}" target="_blank"><div class="t"><span class="pill ${a.sc>0?'B':a.sc<0?'S':''}">${a.sc>0?'Bullish':a.sc<0?'Bearish':'Neutral'}</span><span class="mu">${new Date(a.ts*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div>
- <div style="margin:6px 0">${a.t}</div><div class="mu">${a.src}${a.syms.length?' · Impacts: '+a.syms.join(', '):''}</div></a>`).join('')||'<div class="c mu">No news stored yet. Archive builds up as the server runs.</div>')}
-function settings(){$('#v').innerHTML=`<div class="c"><label>Server URL (blank = same site)</label><input id="a" value="${cfg.base}" placeholder="https://your-app.onrender.com">
-<label>Strictness (min score 2–6)</label><input id="b" type="number" min="2" max="6" value="${cfg.min}">
-<label>Only prices from</label><input id="c" type="number" value="${cfg.lo}"><label>Only prices up to</label><input id="d" type="number" value="${cfg.hi}">
-<label>My budget per trade (shows share count)</label><input id="e" type="number" value="${cfg.cap}">
-<label>Extra symbols (comma, e.g. TSLA or ZOMATO)</label><input id="f" value="${cfg.extra}">
-<div class="row" style="margin-top:12px"><button id="n">${cfg.notif?'🔔 Alerts ON':'🔕 Enable alerts'}</button><button id="s" class="on">Save</button></div>
-<p class="mu">Background phone alerts come from the server via the free ntfy app (see guide). In-app alerts work while the app is open.</p></div>`;
- $('#n').onclick=async()=>{cfg.notif=!cfg.notif;if(cfg.notif)cfg.notif=(await Notification.requestPermission())=='granted';save();settings()};
- $('#s').onclick=()=>{cfg.base=a.value.replace(/\/$/,'');cfg.min=+b.value||3;cfg.lo=c.value;cfg.hi=d.value;cfg.cap=e.value;cfg.extra=f.value;cfg.tab='S';save();go()}}
-$('#tS').onclick=()=>{cfg.tab='S';save();go()};$('#tN').onclick=()=>{cfg.tab='N';save();go()};$('#tC').onclick=()=>{cfg.tab='C';save();go()};$('#tL').onclick=()=>{cfg.tab='L';save();go()};$('#tQ').onclick=()=>{cfg.tab='Q';save();go()};$('#rf').onclick=go;
-const SFX={IN:'.NS',US:'',UK:'.L'};let CH,CT,CR='1d',CI,cs,vs;
-async function chart(t,n){CT=t;$('#md').style.display='block';$('#mt').textContent=n||t;$('#st').textContent=cfg.wl.includes(t)?'★':'☆';
- if(!CH){const dk=matchMedia('(prefers-color-scheme:dark)').matches,gc=dk?'#1c2740':'#e6ebf5';CH=LightweightCharts.createChart($('#cv'),{height:340,layout:{background:{color:'transparent'},textColor:dk?'#c8d3e8':'#14203a'},grid:{vertLines:{color:gc},horzLines:{color:gc}},timeScale:{timeVisible:true,secondsVisible:false},rightPriceScale:{borderVisible:false}});
-  cs=CH.addCandlestickSeries({upColor:'#22c55e',downColor:'#ef4444',wickUpColor:'#22c55e',wickDownColor:'#ef4444',borderVisible:false});
-  vs=CH.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:''});vs.priceScale().applyOptions({scaleMargins:{top:.8,bottom:0}});
+  <div class="mu">${r.Why}${q?` · ≈${q} shares for your budget`:''}</div><div class="mu">VWAP ${r.VWAP} · big-volume price ${r['BigVolPrice(POC)']} · vol ${r.VolRatio}x</div>${r.News.length?`<div class="mu">📰 ${r.News.join(' | ')}</div>`:''}</div>`}).join('')||'<div class="c mu">No strong setups now (or market closed). Lower strictness in Settings.</div>')}
+async function lt(v){const d=await J('/api/longterm');v.innerHTML=`<p class="mu">Scanned ${d.done}/${d.total} NSE stocks · for holding months to years · refreshed every 6h · not advice</p>`+(d.rows.map(r=>`<div class="c" style="cursor:pointer" onclick="chart('${r.Stock}.NS','${r.Stock}')"><div class="t"><span class="B">${r.Stock}</span><span class="pill">score ${r.Score}</span></div><div class="mu">Now ₹${r.Price} · 6m ${r.Ret6m}% · 1y ${r.Ret12m}% · RSI ${r.RSI}${r.PE?' · PE '+r.PE:''}${r.ROE?' · ROE '+r.ROE+'%':''}</div><div class="g"><div><small>Accumulate zone</small>${r.Zone[0]}–${r.Zone[1]}</div><div><small>Stop-loss</small>${r.Stop}</div><div><small>Review at</small>${r.Review}</div></div><div class="mu">${r.Why}</div></div>`).join('')||'<div class="c mu">First scan is running, check back in a few minutes.</div>')}
+async function ipo(v){const d=await J('/api/ipo');
+ const card=(x,k)=>`<div class="c"><div class="t"><span>${x.companyName||x.company||x.symbol||'IPO'}</span><span class="pill">${k}</span></div><div class="mu">${x.issueStartDate||''} → ${x.issueEndDate||''}${x.issuePrice||x.priceBand?' · Price '+(x.issuePrice||x.priceBand):''}${x.issueSize?' · Size '+x.issueSize:''}</div><div class="row"><a class="btn" target="_blank" href="https://www.investorgain.com/report/live-ipo-gmp/331/">GMP ↗</a><a class="btn on" target="_blank" href="https://groww.in/ipo">Apply ↗</a></div></div>`;
+ v.innerHTML=bk()+sec('Open now',(d.cur||[]).slice(0,15).map(x=>card(x,'Open')))+sec('Upcoming',(d.up||[]).slice(0,15).map(x=>card(x,'Upcoming')))+sec('Recently closed',(d.past||[]).slice(0,15).map(x=>card(x,'Closed')))+
+ '<p class="mu">GMP (grey market premium) is unofficial and not guaranteed, so the button opens a GMP site. Applying needs your broker/UPI, so “Apply” opens Groww’s IPO page. Lists come from NSE when it allows the server.</p>'}
+async function nws(v){const d=await J(`/api/news?market=${cfg.m}&days=${cfg.days}`);$('#tone').textContent='news '+tn(d.tone);
+ v.innerHTML=bk()+`<div class="row"><select onchange="cfg.days=+this.value;save();go()">${[[1,'Today'],[3,'3 days'],[7,'7 days'],[30,'30 days']].map(([a,b])=>`<option value="${a}" ${cfg.days==a?'selected':''}>${b}</option>`).join('')}</select></div>`+
+ (d.items.map(a=>`<a class="c" style="display:block;color:inherit;text-decoration:none" href="${a.link||'#'}" target="_blank"><div class="t"><span class="pill ${a.sc>0?'B':a.sc<0?'S':''}">${a.sc>0?'Bullish':a.sc<0?'Bearish':'Neutral'}</span><span class="mu">${new Date(a.ts*1000).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div><div style="margin:6px 0">${a.t}</div><div class="mu">${a.src}${a.syms.length?' · Impacts: '+a.syms.join(', '):''}</div></a>`).join('')||'<div class="c mu">No news stored yet.</div>')}
+function wl(v){v.innerHTML='<input id="q" placeholder="Search any stock: NSE, BSE, US, UK (Zomato, Apple…)"><div id="sr"></div><div id="wlst"></div>';let tm;
+ $('#q').oninput=e=>{clearTimeout(tm);tm=setTimeout(async()=>{const q=e.target.value.trim();if(q.length<2){$('#sr').innerHTML='';return}const r=await J('/api/search?q='+encodeURIComponent(q));$('#sr').innerHTML=r.map(x=>`<div class="rw" onclick="chart('${x.t}','${(x.n||x.t).replace(/'/g,'')}')"><b style="color:var(--hd)">${x.n||x.t}</b><span class="mu">${x.t} · ${x.ex||''}</span></div>`).join('')||'<p class="mu">No match</p>'},400)};quotes()}
+async function quotes(){if(cfg.tab!='Q'||!$('#wlst'))return;if(!cfg.wl.length){$('#wlst').innerHTML='<p class="mu">Watchlist empty. Open a stock and tap ☆.</p>';return}
+ const r=await J('/api/quotes?t='+cfg.wl.join(','));$('#wlst').innerHTML='<h3>Watchlist <span class="mu">live · every 15 s</span></h3>'+r.map(x=>rw(x.t,x.t,x.p,x.ch)).join('')}
+async function pf(v){v.innerHTML=bk()+'<p class="mu">Loading…</p>';let tot=0,inv=0,rows='';
+ if(cfg.pf.length){const q=await J('/api/quotes?t='+cfg.pf.map(x=>x.t).join(','));cfg.pf.forEach((h,i)=>{const p=(q.find(x=>x.t==h.t)||{}).p||h.a,cur=p*h.q,cost=h.a*h.q,pl=cur-cost;tot+=cur;inv+=cost;
+  rows+=`<div class="rw"><div onclick="chart('${h.t}')"><b style="color:var(--hd)">${h.t}</b><div class="mu">${h.q} × ${f(h.a)}</div></div><div style="text-align:right">${f(cur)}<div class="${pl>=0?'B':'S'}">${pl>=0?'+':''}${f(pl)} (${(pl/cost*100).toFixed(1)}%)</div></div><button onclick="cfg.pf.splice(${i},1);save();go()">✕</button></div>`})}
+ v.innerHTML=bk()+`<div class="c"><div class="mu">Current value</div><div style="font-size:26px;font-weight:700;color:var(--hd)">${f(tot)}</div><div class="${tot>=inv?'B':'S'}">${tot>=inv?'+':''}${f(tot-inv)} overall · invested ${f(inv)}</div></div>`+(rows||'<p class="mu">Empty. Open any stock and tap “＋ Portfolio”.</p>')+'<p class="mu">Saved only on this device.</p>'}
+function settings(v){v.innerHTML=bk()+`<div class="c"><label>Server URL (blank = same site)</label><input id="a" value="${cfg.base}"><label>Strictness (min score 2–6)</label><input id="b" type="number" min="2" max="6" value="${cfg.min}">
+<label>Only prices from</label><input id="c" type="number" value="${cfg.lo}"><label>Only prices up to</label><input id="d" type="number" value="${cfg.hi}"><label>Budget per trade (shows share count)</label><input id="e" type="number" value="${cfg.cap}">
+<label>Extra intraday symbols (comma, e.g. TSLA)</label><input id="f2" value="${cfg.extra}"><div class="row"><button id="n">${cfg.notif?'🔔 Alerts ON':'🔕 Enable alerts'}</button><button id="s" class="on">Save</button></div>
+<p class="mu">Background phone alerts come from the server via the ntfy app. In-app alerts work while the app is open.</p></div>`;
+ $('#n').onclick=async()=>{cfg.notif=!cfg.notif;if(cfg.notif)cfg.notif=(await Notification.requestPermission())=='granted';save();settings(v)};
+ $('#s').onclick=()=>{cfg.base=$('#a').value.replace(/\/$/,'');cfg.min=+$('#b').value||3;cfg.lo=$('#c').value;cfg.hi=$('#d').value;cfg.cap=$('#e').value;cfg.extra=$('#f2').value;cfg.tab='S';save();go()}}
+let CH,CT,CR='1d',CI,cs,vs,LP,DT;
+$('#rg').innerHTML=[['1d','1D live'],['5d','5D'],['1mo','1M'],['6mo','6M'],['1y','1Y'],['5y','5Y']].map(([r,l])=>`<button data-r="${r}" onclick="setR('${r}')">${l}</button>`).join('');
+async function chart(t,n){CT=t;LP=null;DT=null;$('#md').style.display='block';$('#mt').textContent=n||t;$('#st').textContent=cfg.wl.includes(t)?'★':'☆';$('#dt').innerHTML='<p class="mu">Loading details…</p>';
+ if(!CH){const dk=matchMedia('(prefers-color-scheme:dark)').matches,gc=dk?'#26262c':'#eeeef2';CH=LightweightCharts.createChart($('#cv'),{height:340,layout:{background:{color:'transparent'},textColor:dk?'#c8d3e8':'#44475b'},grid:{vertLines:{color:gc},horzLines:{color:gc}},timeScale:{timeVisible:true,secondsVisible:false},rightPriceScale:{borderVisible:false}});
+  cs=CH.addCandlestickSeries({upColor:'#00b386',downColor:'#eb5b3c',wickUpColor:'#00b386',wickDownColor:'#eb5b3c',borderVisible:false});vs=CH.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:''});vs.priceScale().applyOptions({scaleMargins:{top:.8,bottom:0}});
   new ResizeObserver(()=>CH.applyOptions({width:$('#cv').clientWidth})).observe($('#cv'))}
- setR(CR);clearInterval(CI);CI=setInterval(()=>load(false),15000)}
+ setR(CR);clearInterval(CI);CI=setInterval(()=>load(false),15000);try{DT=await J('/api/detail?t='+encodeURIComponent(t))}catch(e){}showDet()}
 function setR(r){CR=r;document.querySelectorAll('#rg button').forEach(b=>b.className=b.dataset.r==r?'on':'');load(true)}
-async function load(fit){try{const d=await(await fetch(api('/api/chart?t='+encodeURIComponent(CT)+'&range='+CR))).json();cs.setData(d.c);vs.setData(d.v);if(fit)CH.timeScale().fitContent();
- const l=d.c[d.c.length-1];if(l){const ch=d.pc?(l.close/d.pc-1)*100:0;$('#mp').innerHTML=l.close.toFixed(2)+' <span class="'+(ch>=0?'B':'S')+'">'+(ch>=0?'+':'')+ch.toFixed(2)+'%</span> <span class="mu" style="font-weight:400">'+new Date().toLocaleTimeString()+'</span>'}}catch(e){$('#mp').textContent='No data for this range'}}
+async function load(fit){try{const d=await J('/api/chart?t='+encodeURIComponent(CT)+'&range='+CR);cs.setData(d.c);vs.setData(d.v);if(fit)CH.timeScale().fitContent();const l=d.c[d.c.length-1];
+ if(l){LP=l.close;const ch=d.pc?(l.close/d.pc-1)*100:0;$('#mp').innerHTML=f(l.close)+' <span class="'+(ch>=0?'B':'S')+'" style="font-size:15px">'+(ch>=0?'+':'')+ch.toFixed(2)+'%</span> <span class="mu" style="font-weight:400">'+new Date().toLocaleTimeString()+'</span>';if(DT)showDet()}}catch(e){$('#mp').textContent='No data for this range'}}
+function showDet(){const d=DT||{};if(!d.hi||!d.lo)return $('#dt').innerHTML='<p class="mu">Details unavailable for this symbol.</p>';const p=LP||d.dh,pos=Math.max(0,Math.min(100,(p-d.lo)/(d.hi-d.lo)*100));
+ $('#dt').innerHTML=`<div class="c"><b style="color:var(--hd)">52-week range</b><div class="bar"><i style="left:${pos}%"></i></div><div class="g"><div><small>52W low</small>${f(d.lo)}</div><div><small>Now</small>${f(p)}</div><div><small>52W high</small>${f(d.hi)}</div></div></div>
+<div class="c"><b style="color:var(--hd)">Bid / ask</b><div class="g"><div><small>Bid × qty</small>${f(d.bid)} × ${f(d.bs)}</div><div><small>Ask × qty</small>${f(d.ask)} × ${f(d.as_)}</div><div><small>Day range</small>${f(d.dl)}–${f(d.dh)}</div></div><p class="mu">Free data often shows empty or delayed bid/ask. Your broker shows the true order book.</p></div>
+<div class="c"><b style="color:var(--hd)">Shareholding</b><div class="g"><div><small>Promoters / insiders</small>${pc(d.ins)}</div><div><small>Institutions (FII + DII)</small>${pc(d.inst)}</div><div><small>Public / other</small>${d.ins!=null&&d.inst!=null?pc(Math.max(0,1-d.ins-d.inst)):'–'}</div></div><p class="mu">Separate FII and DII split: <a href="https://www.screener.in/company/${CT.replace(/\.(NS|BO)$/,'')}/" target="_blank">open on Screener ↗</a></p></div>
+<div class="c"><div class="g"><div><small>Market cap</small>${cap(d.cap)}</div><div><small>PE</small>${f(d.pe)}</div><div><small>Volume</small>${cap(d.vol)}</div></div></div>`}
 function cl(){$('#md').style.display='none';clearInterval(CI)}
 function star(){cfg.wl=cfg.wl.includes(CT)?cfg.wl.filter(x=>x!=CT):[...cfg.wl,CT];save();$('#st').textContent=cfg.wl.includes(CT)?'★':'☆'}
-async function lt(v){const d=await(await fetch(api('/api/longterm'))).json();
- v.innerHTML=`<p class="mu">Scanned ${d.done}/${d.total} NSE stocks · for holding months to years · refreshed every 6h · not advice</p>`+(d.rows.map(r=>`<div class="c" style="cursor:pointer" onclick="chart('${r.Stock}.NS','${r.Stock}')"><div class="t"><span class="B">🟢 ${r.Stock}</span><span class="pill">score ${r.Score}</span></div><div class="mu">Now Rs ${r.Price} · 6m ${r.Ret6m}% · 1y ${r.Ret12m}% · RSI ${r.RSI}${r.PE?' · PE '+r.PE:''}${r.ROE?' · ROE '+r.ROE+'%':''}</div><div class="g"><div><small>Accumulate zone</small>${r.Zone[0]}–${r.Zone[1]}</div><div><small>Stop-loss</small>${r.Stop}</div><div><small>Review at</small>${r.Review}</div></div><div class="mu">${r.Why}</div></div>`).join('')||'<div class="c mu">First scan is running, check back in a few minutes.</div>')}
-function wl(v){v.innerHTML='<input id="q" placeholder="Search any stock: NSE, BSE, US, UK (Zomato, Apple…)"><div id="sr"></div><div id="wlst"></div>';let tm;
- $('#q').oninput=e=>{clearTimeout(tm);tm=setTimeout(async()=>{const q=e.target.value.trim();if(q.length<2){$('#sr').innerHTML='';return}const r=await(await fetch(api('/api/search?q='+encodeURIComponent(q)))).json();
-  $('#sr').innerHTML=r.map(x=>`<div class="c" style="cursor:pointer" onclick="chart('${x.t}','${(x.n||x.t).replace(/'/g,'')}')"><div class="t"><span>${x.n||x.t}</span><span class="mu">${x.t} · ${x.ex||''}</span></div></div>`).join('')||'<p class="mu">No match</p>'},400)};quotes()}
-async function quotes(){if(cfg.tab!='Q'||!$('#wlst'))return;if(!cfg.wl.length){$('#wlst').innerHTML='<p class="mu">Watchlist empty. Open a stock and tap ☆.</p>';return}
- const r=await(await fetch(api('/api/quotes?t='+cfg.wl.join(',')))).json();
- $('#wlst').innerHTML='<p class="mu">Watchlist · live, refreshes every 15 s</p>'+r.map(x=>`<div class="c" style="cursor:pointer" onclick="chart('${x.t}')"><div class="t"><span>${x.t}</span><span>${x.p??'-'} <span class="${x.ch>=0?'B':'S'}">${x.ch!=null?(x.ch>=0?'+':'')+x.ch+'%':''}</span></span></div></div>`).join('')}
-setInterval(quotes,15000);
+function addpf(){const q=+prompt('Quantity bought?'),a=+prompt('Average buy price?');if(q>0&&a>0){cfg.pf.push({t:CT,q,a});save();alert('Added to portfolio')}}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
-go();setInterval(()=>{if(cfg.tab!='C'&&cfg.tab!='Q'&&!document.hidden)go()},300000);
+go();setInterval(quotes,15000);setInterval(()=>{if(['S','E'].includes(cfg.tab)&&!document.hidden&&$('#md').style.display!='block')go()},300000);
 </script></body></html>
