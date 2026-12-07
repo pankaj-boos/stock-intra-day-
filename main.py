@@ -75,10 +75,16 @@ def analyse(m, sym, df, ns):
     return r
 
 
+HRS = {"IN": ((9, 15), (15, 30)), "US": ((9, 30), (16, 0)), "UK": ((8, 0), (16, 30))}
+def in_hours(m):
+    from zoneinfo import ZoneInfo
+    n = dt.datetime.now(ZoneInfo(MK[m]["tz"])); (a, b), (c, d) = HRS[m]
+    return n.weekday() < 5 and dt.time(a, b) <= n.time() <= dt.time(c, d)
+
 _cache = {}
 def scan(m, extra=""):
     key = (m, extra)
-    if key in _cache and time.time() - _cache[key][0] < 120: return _cache[key][1]
+    if key in _cache and time.time() - _cache[key][0] < _cache[key][2]: return _cache[key][1]
     cfg = MK[m]; syms = dict(cfg["syms"])
     for s in filter(None, extra.upper().split(",")): syms.setdefault(s.strip(), [s.strip().lower() + " "])
     items, tone = news(m, 2)
@@ -86,20 +92,22 @@ def scan(m, extra=""):
     for s, k in syms.items():
         sg = sum(a["sc"] for a in items if s in a["syms"] or any(x in a["t"].lower() + " " for x in k))
         per[s] = int(np.sign(sg))
-    rows = []
+    rows, latest = [], 0.0
     try:
         d = yf.download([s + cfg["sfx"] for s in syms], period="5d", interval="5m", group_by="ticker",
                         auto_adjust=False, progress=False, threads=True)
         for s in syms:
             try:
                 df = d[s + cfg["sfx"]].dropna(subset=["Close", "Volume"])
+                if len(df): latest = max(latest, df.index.max().timestamp())
                 r = analyse(m, s, df, per[s]) if len(df) else None
                 if r: r["News"] = [a["t"] for a in items if s in a["syms"]][:2]; rows.append(r)
             except Exception: pass
     except Exception: pass
     rows.sort(key=lambda r: -abs(r["Score"]))
-    res = dict(market=m, tone=tone, headlines=len(items), signals=rows, at=time.time())
-    _cache[key] = (time.time(), res); return res
+    live = in_hours(m) and latest > 0 and time.time() - latest < 1800   # in session AND bars still arriving (false on holidays)
+    res = dict(market=m, open=live, asof=latest or None, tone=tone, headlines=len(items), signals=rows, at=time.time())
+    _cache[key] = (time.time(), res, 120 if live else 900); return res
 
 
 def notify(r):
@@ -121,7 +129,8 @@ def worker():
     while True:
         for m in mk:
             try:
-                for r in scan(m)["signals"]:
+                res = scan(m)
+                for r in (res["signals"] if res.get("open") else []):
                     k = (m, r["Stock"], r["Signal"], dt.date.today())
                     if r["Signal"] in ("BUY", "SELL") and abs(r["Score"]) >= int(os.getenv("ALERT_MIN_SCORE", 4)) and k not in sent:
                         sent.add(k); notify(r)
@@ -145,7 +154,7 @@ for _p, _f in [("/", "index.html"), ("/manifest.json", "manifest.json"), ("/sw.j
 
 
 # ================= v2: charts, search, live quotes, long-term picks =================
-import io
+import io, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 UNIV = []; LT = dict(rows=[], done=0, total=0)
 RNG = {"1d": ("1d", "1m"), "5d": ("5d", "5m"), "1mo": ("1mo", "30m"), "6mo": ("6mo", "1d"), "1y": ("1y", "1d"), "5y": ("5y", "1wk")}
@@ -233,13 +242,34 @@ def api_search(q: str):
             for x in qs if x.get("quoteType") == "EQUITY"]
 
 
+_lv, _lvb = {}, {"until": 0}
+def live_quote(t):
+    """Latest price for one symbol, cached 1 s. .NS symbols come from NSE's own quote feed (near real-time); Yahoo is the fallback."""
+    c = _lv.get(t)
+    if c and time.time() - c[0] < 1: return c[1]
+    r = None
+    if t.endswith(".NS") and time.time() > _lvb["until"]:
+        try:
+            q = nse("quote-equity?symbol=" + urllib.parse.quote(t[:-3]), tries=1)["priceInfo"]
+            r = dict(t=t, p=float(q["lastPrice"]), ch=round(float(q["pChange"]), 2), pc=q.get("previousClose"),
+                     h=q["intraDayHighLow"].get("max"), l=q["intraDayHighLow"].get("min"), src="NSE live")
+        except Exception: _lvb["until"] = time.time() + 20   # NSE refusing: Yahoo for 20 s, then try NSE again
+    if not r:
+        try:
+            f = yf.Ticker(t).fast_info; p, pc = float(f["last_price"]), float(f["previous_close"])
+            r = dict(t=t, p=round(p, 2), ch=round((p / pc - 1) * 100, 2), pc=pc, src="Yahoo (can lag)")
+        except Exception: r = dict(t=t)
+    _lv[t] = (time.time(), r); return r
+
+
+@app.get("/api/tick")
+def api_tick(t: str): return live_quote(t)
+
+
 @app.get("/api/quotes")
 def api_quotes(t: str):
     def one(s):
-        try:
-            f = yf.Ticker(s).fast_info; p, pc = float(f["last_price"]), float(f["previous_close"])
-            return dict(t=s, p=round(p, 2), ch=round((p / pc - 1) * 100, 2))
-        except Exception: return dict(t=s)
+        r = live_quote(s); return dict(t=s, p=r.get("p"), ch=r.get("ch")) if r.get("p") is not None else dict(t=s)
     with ThreadPoolExecutor(8) as ex: return list(ex.map(one, t.split(",")[:30]))
 
 
@@ -257,15 +287,15 @@ def api_chart(t: str, range: str = "1d"):
     except Exception: pass
     cl, tms = df["Close"], [x["time"] for x in c]
     def sma(n): return [dict(time=tm, value=round(float(val), 2)) for tm, val in zip(tms, cl.rolling(n).mean()) if val == val]
-    return dict(c=c, v=v, pc=pc, s20=sma(20), s50=sma(50))
+    live = (len(df) > 0 and time.time() - df.index[-1].timestamp() < 1500) if i in ("1m", "5m", "30m") else None
+    return dict(c=c, v=v, pc=pc, s20=sma(20), s50=sma(50), live=live, off=int(df.index[-1].utcoffset().total_seconds()) if len(df) else 0)
 
 
 # ================= v3: 52-week range, bid/ask, IPOs + GMP, price alerts =================
 _dc = {}
 
 
-@app.get("/api/detail")
-def api_detail(t: str):
+def _old_detail(t: str):   # shadowed the real /api/detail below
     if t in _dc and time.time() - _dc[t][0] < 10: return _dc[t][1]
     tk, out = yf.Ticker(t), {}
     try:
@@ -304,8 +334,7 @@ def ipo_rows():
     return rows
 
 
-@app.get("/api/ipo")
-def api_ipo():
+def _old_ipo():   # old ipowatch-only route; now used as a fallback inside the real /api/ipo
     if time.time() - _ipo[0] > 600:
         r = ipo_rows()
         if r: _ipo[:] = [time.time(), r]
@@ -367,31 +396,62 @@ def cached(k, ttl, fn):
     except Exception: v = _mc.get(k, (0, None))[1]
     _mc[k] = (time.time(), v); return v
 
-import gzip
 H = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-     "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9", "Accept-Encoding": "gzip",
-     "Referer": "https://www.nseindia.com/"}
+     "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9", "Referer": "https://www.nseindia.com/"}
+try:   # same browser-like TLS fingerprint yfinance uses; NSE's Akamai firewall rejects plain urllib/requests far more often
+    from curl_cffi import requests as _cr
+    def _mk(): return _cr.Session(impersonate="chrome")
+    TRANSPORT = "curl_cffi"
+except Exception:
+    import requests as _rq
+    def _mk(): return _rq.Session()
+    TRANSPORT = "requests"
 _sess = {"op": None, "t": 0}
-def _rd(r):
-    b = r.read()
-    return gzip.decompress(b) if r.headers.get("Content-Encoding") == "gzip" else b
 
 def nse(path, tries=2):   # reuses one NSE session, refreshes cookies and retries if NSE rejects it
     err = None
     for k in range(tries):
         try:
-            if not _sess["op"] or k or time.time() - _sess["t"] > 600:
-                op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            if not _sess["op"] or k or time.time() - _sess["t"] > 300:
+                op = _mk()
                 for u in ("https://www.nseindia.com", "https://www.nseindia.com/market-data/live-equity-market"):
-                    _rd(op.open(urllib.request.Request(u, headers={**H, "Accept": "text/html"}), timeout=12))
+                    op.get(u, headers={**H, "Accept": "text/html"}, timeout=10)
                 _sess.update(op=op, t=time.time())
-            return json.loads(_rd(_sess["op"].open(urllib.request.Request("https://www.nseindia.com/api/" + path, headers=H), timeout=12)))
+            r = _sess["op"].get("https://www.nseindia.com/api/" + path, headers=H, timeout=10)
+            r.raise_for_status()
+            return r.json()
         except Exception as e: err = e
     raise err
+
+_src, _nl = {}, {}
+try: _nl = json.load(open("nse_last.json"))
+except Exception: pass
+
+def feed(key, ttl, fn):
+    """Live NSE data while NSE answers; last good copy (saved on disk, survives restarts) when it does not. Retries every 30 s after a failure."""
+    c = _mc.get(key)
+    if c and time.time() - c[0] < ttl: return c[1]
+    try:
+        v = fn()
+        if not v: raise ValueError("empty")
+        _src[key] = dict(ts=time.time(), stale=False); _nl[key] = dict(ts=time.time(), v=v)
+        try: json.dump(_nl, open("nse_last.json", "w"))
+        except Exception: pass
+        _mc[key] = (time.time(), v); return v
+    except Exception:
+        s = _nl.get(key); _src[key] = dict(ts=s["ts"] if s else None, stale=True)
+        v = s["v"] if s else None; _mc[key] = (time.time() - ttl + 30, v); return v
 
 def is_open():
     n = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30)))
     return n.weekday() < 5 and dt.time(9, 15) <= n.time() <= dt.time(15, 30)
+
+def open_now():
+    def f():
+        for x in nse("marketStatus")["marketState"]:
+            if x.get("market") == "Capital Market": return str(x.get("marketStatus", "")).lower() == "open"
+    r = cached("ms", 60, f)
+    return is_open() if r is None else bool(r)
 
 IDX = "^NSEI,^BSESN,^NSEBANK,^GSPC,^IXIC,^FTSE"
 def movers():
@@ -405,12 +465,18 @@ def movers():
     va = sorted(rows, key=lambda r: -r["v"] * r["p"])[:8]
     rows.sort(key=lambda r: -r["ch"]); return dict(g=rows[:6], l=rows[-6:][::-1], va=va)
 
+def _active():
+    return [dict(n=x["symbol"], p=x.get("lastPrice"), ch=x.get("pChange"), v=x.get("totalTradedVolume"))
+            for x in nse("live-analysis-most-active-securities?index=volume")["data"][:8]]
+
 @app.get("/api/market")
 def api_market():
-    act = lambda: [dict(n=x["symbol"], p=x.get("lastPrice"), ch=x.get("pChange"), v=x.get("totalTradedVolume"))
-                   for x in nse("live-analysis-most-active-securities?index=volume")["data"][:8]]
-    return dict(open=is_open(), idx=cached("idx", 20, lambda: api_quotes(IDX)), mv=cached("mv", 120, movers) or {},
-                fii=cached("fii", 600, lambda: nse("fiidiiTradeReact")), act=cached("act", 120, act))
+    jobs = dict(open=open_now, idx=lambda: cached("idx", 20, lambda: api_quotes(IDX)), mv=lambda: cached("mv", 120, movers),
+                fii=lambda: feed("fii", 600, lambda: nse("fiidiiTradeReact")), act=lambda: feed("act", 60, _active))
+    with ThreadPoolExecutor(5) as ex:
+        fut = {k: ex.submit(f) for k, f in jobs.items()}
+        out = {k: f.result() for k, f in fut.items()}
+    out["mv"] = out["mv"] or {}; out["src"] = _src; out["hrs"] = {k: in_hours(k) for k in HRS}; return out
 
 @app.get("/api/detail")
 def api_detail(t: str):
@@ -425,16 +491,21 @@ def api_ipo():
         try: return nse(p)
         except Exception: return []
     def f():
-        e, s = dt.date.today(), dt.date.today() - dt.timedelta(days=45)
-        return dict(cur=part("ipo-current-issue"), up=part("all-upcoming-issues?category=ipo"),
-                    past=part(f"public-past-issues?from_date={s:%d-%m-%Y}&to_date={e:%d-%m-%Y}&security_type=all"))
-    return cached("ipo", 900, f) or dict(cur=[], up=[], past=[])
+        e, st = dt.date.today(), dt.date.today() - dt.timedelta(days=45)
+        d = dict(cur=part("ipo-current-issue"), up=part("all-upcoming-issues?category=ipo"),
+                 past=part(f"public-past-issues?from_date={st:%d-%m-%Y}&to_date={e:%d-%m-%Y}&security_type=all"))
+        if not any(d.values()):   # NSE refused: use ipowatch (has GMP too) mapped to the same shape
+            for r in ipo_rows():
+                k = {"open": "cur", "upcoming": "up"}.get(r["status"].lower(), "past")
+                d[k].append(dict(companyName=r["name"], issueStartDate=r["date"], priceBand=r["band"], gmp=r["gmp"], gmpPct=r["pct"]))
+        return d if any(d.values()) else None
+    return feed("ipo", 900, f) or dict(cur=[], up=[], past=[])
 
 
 @app.get("/api/diag")   # open this link to see whether NSE is reachable from your server
 def api_diag():
-    out = {"market_open_now": is_open()}
-    for k, p in [("fii_dii", "fiidiiTradeReact"), ("most_active", "live-analysis-most-active-securities?index=volume"), ("ipo_current", "ipo-current-issue")]:
+    out = {"transport": TRANSPORT, "market_open_by_clock": is_open(), "market_open_by_nse": open_now()}
+    for k, p in [("fii_dii", "fiidiiTradeReact"), ("most_active", "live-analysis-most-active-securities?index=volume"), ("ipo_current", "ipo-current-issue"), ("market_status", "marketStatus")]:
         try: x = nse(p); out[k] = "OK (%d items)" % len(x if isinstance(x, list) else x.get("data", x))
         except Exception as e: out[k] = "FAILED: " + str(e)[:120]
     return out
