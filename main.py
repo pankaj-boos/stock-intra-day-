@@ -157,7 +157,7 @@ for _p, _f in [("/", "index.html"), ("/manifest.json", "manifest.json"), ("/sw.j
 import io, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 UNIV = []; LT = dict(rows=[], done=0, total=0)
-RNG = {"1d": ("1d", "1m"), "5d": ("5d", "5m"), "1mo": ("1mo", "30m"), "6mo": ("6mo", "1d"), "1y": ("1y", "1d"), "5y": ("5y", "1wk")}
+RNG = {"1d": ("1d", "1m"), "5d": ("5d", "5m"), "1mo": ("1mo", "30m"), "3mo": ("3mo", "1d"), "6mo": ("6mo", "1d"), "1y": ("1y", "1d"), "5y": ("5y", "1wk"), "max": ("max", "1mo")}
 
 
 def load_universe():
@@ -279,7 +279,7 @@ def api_chart(t: str, range: str = "1d"):
     df = yf.Ticker(t).history(period=p, interval=i, auto_adjust=False).dropna(subset=["Close"])
     c, v = [], []
     for ix, r in df.iterrows():
-        tm = ix.strftime("%Y-%m-%d") if i in ("1d", "1wk") and range != "1d" else int(ix.timestamp() + ix.utcoffset().total_seconds())
+        tm = ix.strftime("%Y-%m-%d") if i in ("1d", "1wk", "1mo") and range != "1d" else int(ix.timestamp() + ix.utcoffset().total_seconds())
         c.append(dict(time=tm, open=round(r.Open, 2), high=round(r.High, 2), low=round(r.Low, 2), close=round(r.Close, 2)))
         v.append(dict(time=tm, value=float(r.Volume), color="#22c55e66" if r.Close >= r.Open else "#ef444466"))
     pc = None
@@ -478,12 +478,176 @@ def api_market():
         out = {k: f.result() for k, f in fut.items()}
     out["mv"] = out["mv"] or {}; out["src"] = _src; out["hrs"] = {k: in_hours(k) for k in HRS}; return out
 
+# ================= v4: full stock page: fundamentals, financials, shareholding, circuits, technicals, news, events =================
+import re
+_sc, _det, _snc = {}, {}, {}
+
+def _num(x):
+    try:
+        if x is None: return None
+        if isinstance(x, str): x = x.replace(",", "").replace("%", "").strip()
+        v = float(x); return None if v != v else v
+    except Exception: return None
+
+def _pct(x): return None if _num(x) is None else round(_num(x) * 100, 2)
+def _lab(x): return re.sub(r"[^A-Za-z &/%]", "", str(x)).strip()
+def _pl(c):
+    m = re.match(r"([A-Za-z]{3})\w*\s+(\d{4})", str(c)); return "%s '%s" % (m[1], m[2][2:]) if m else str(c)
+
+def nse_quote(sym):   # NSE quote: circuit limits, VWAP, sector P/E, face value, volume, 52-week range
+    q = nse("quote-equity?symbol=" + urllib.parse.quote(sym), tries=1)
+    p, m, si = q.get("priceInfo") or {}, q.get("metadata") or {}, q.get("securityInfo") or {}
+    td = (q.get("marketDeptOrderBook") or {}).get("tradeInfo") or {}
+    return dict(ind_pe=_num(m.get("pdSectorPe")), pe=_num(m.get("pdSymbolPe")), fv=_num(si.get("faceValue")),
+                ucp=_num(p.get("upperCP")), lcp=_num(p.get("lowerCP")), vwap=_num(p.get("vwap")), open=_num(p.get("open")),
+                pc=_num(p.get("previousClose")), vol=_num(td.get("totalTradedVolume")),
+                dh=_num((p.get("intraDayHighLow") or {}).get("max")), dl=_num((p.get("intraDayHighLow") or {}).get("min")),
+                hi=_num((p.get("weekHighLow") or {}).get("max")), lo=_num((p.get("weekHighLow") or {}).get("min")),
+                band=p.get("pPriceBand"))
+
+def screener(sym):   # Screener.in public page: quarterly/yearly results + shareholding with FII/DII split
+    req = urllib.request.Request("https://www.screener.in/company/%s/" % urllib.parse.quote(sym), headers={"User-Agent": H["User-Agent"]})
+    return pd.read_html(io.StringIO(urllib.request.urlopen(req, timeout=15).read().decode("utf-8", "ignore")))
+
+def parse_screener(dfs):
+    out = {}
+    for df in dfs:
+        try:
+            df = df.copy(); df.columns = [str(c).strip() for c in df.columns]
+            k = df.columns[0]; rows = {_lab(r[k]): r for _, r in df.iterrows()}; cols = list(df.columns[1:])
+        except Exception: continue
+        if "Promoters" in rows and "shp" not in out:
+            keep = [c for c in cols if _num(rows["Promoters"][c]) is not None][-5:]
+            out["shp"] = dict(q=[_pl(c) for c in keep], d={_pl(c): {n: _num(rows[n][c]) for n in ("Promoters", "Public", "FIIs", "DIIs", "Government") if n in rows} for c in keep})
+        elif ("Sales" in rows or "Revenue" in rows) and "Net Profit" in rows:
+            ttm = "TTM" in cols; rv = rows.get("Sales", rows.get("Revenue")); npf = rows["Net Profit"]
+            pts = [dict(p=_pl(c), rev=_num(rv[c]), profit=_num(npf[c])) for c in cols if c != "TTM" and _num(rv[c]) is not None]
+            out.setdefault("y" if ttm else "q", pts[-12:])
+    return out
+
+def fin_yf(tk, div):
+    out = {}
+    for k, attr in (("q", "quarterly_income_stmt"), ("y", "income_stmt")):
+        try:
+            d = getattr(tk, attr); rev = d.loc["Total Revenue"]; ni = d.loc[[x for x in d.index if "Net Income" in str(x)][0]]
+            cv = lambda v: None if _num(v) is None else round(_num(v) / div, 2)
+            out[k] = [dict(p=c.strftime("%b '%y"), rev=cv(rev[c]), profit=cv(ni[c])) for c in sorted(d.columns) if cv(rev[c]) is not None][-12:]
+        except Exception: pass
+    return out
+
+def growth(q, y):
+    g = lambda a, b: None if a is None or not b else round((a - b) / abs(b) * 100, 1)
+    s = lambda L, k: sum(x[k] or 0 for x in L)
+    if len(q) >= 8: return dict(lbl="1Y (TTM)", rev=g(s(q[-4:], "rev"), s(q[-8:-4], "rev")), profit=g(s(q[-4:], "profit"), s(q[-8:-4], "profit")))
+    if len(y) >= 2: return dict(lbl="Latest year", rev=g(y[-1]["rev"], y[-2]["rev"]), profit=g(y[-1]["profit"], y[-2]["profit"]))
+    return {}
+
+def _static(t, tk, base, indian):   # slow-changing data, cached 1 hour
+    c = _sc.get(t)
+    if c and time.time() - c[0] < 3600: return c[1]
+    try: i = tk.info or {}
+    except Exception: i = {}
+    g = i.get
+    o = dict(name=g("longName") or g("shortName") or base, sector=g("sector"), industry=g("industry"), about=g("longBusinessSummary"), web=g("website"),
+             mcap=g("marketCap"), pe=_num(g("trailingPE")), eps=_num(g("trailingEps")), pb=_num(g("priceToBook")), bv=_num(g("bookValue")),
+             dy=_pct(g("trailingAnnualDividendYield")), roe=_pct(g("returnOnEquity")), de=None if _num(g("debtToEquity")) is None else round(_num(g("debtToEquity")) / 100, 2),
+             hi=g("fiftyTwoWeekHigh"), lo=g("fiftyTwoWeekLow"), dh=g("dayHigh"), dl=g("dayLow"), open=g("open"),
+             pc=g("regularMarketPreviousClose") or g("previousClose"), vol=g("volume") or g("regularMarketVolume"), p=g("currentPrice") or g("regularMarketPrice"),
+             unit="Cr" if indian else "M")
+    fin, sd = {}, {}
+    if indian:
+        try: sd = parse_screener(screener(base))
+        except Exception: sd = {}
+        fin = {k: sd[k] for k in ("q", "y") if sd.get(k)}
+    if not (fin.get("q") and fin.get("y")):
+        for k, v in fin_yf(tk, 1e7 if indian else 1e6).items(): fin.setdefault(k, v)
+    o["growth"] = growth(fin.get("q", []), fin.get("y", []))
+    o["fin"] = {k: v[-5:] for k, v in fin.items()}
+    ins, inst = _pct(g("heldPercentInsiders")), _pct(g("heldPercentInstitutions"))
+    o["shp"] = sd.get("shp") or ({"q": ["Latest"], "d": {"Latest": {"Promoters": ins, "Institutions": inst, "Public": None if ins is None or inst is None else round(max(0, 100 - ins - inst), 2)}}} if ins is not None or inst is not None else None)
+    try:   # similar stocks: same industry, same market
+        top = yf.Industry(i["industryKey"]).top_companies
+        sfx = t[t.rindex("."):] if "." in t else ""
+        o["peers"] = [s for s in top.index if s != t and ((s.endswith(sfx)) if sfx else "." not in s)][:6]
+    except Exception: o["peers"] = []
+    _sc[t] = (time.time(), o); return o
+
 @app.get("/api/detail")
 def api_detail(t: str):
-    i = yf.Ticker(t).info; g = i.get
-    return dict(hi=g("fiftyTwoWeekHigh"), lo=g("fiftyTwoWeekLow"), bid=g("bid"), ask=g("ask"), bs=g("bidSize"), as_=g("askSize"),
-                cap=g("marketCap"), pe=g("trailingPE"), ins=g("heldPercentInsiders"), inst=g("heldPercentInstitutions"),
-                vol=g("volume"), dh=g("dayHigh"), dl=g("dayLow"))
+    c = _det.get(t)
+    if c and time.time() - c[0] < 15: return c[1]
+    base = t.split(".")[0]; out = dict(_static(t, yf.Ticker(t), base, t.endswith((".NS", ".BO"))))
+    if t.endswith(".NS"):
+        try:
+            for k, v in nse_quote(base).items():
+                if v is not None: out[k] = v   # NSE's own numbers beat Yahoo's
+        except Exception: pass
+    _det[t] = (time.time(), out); return out
+
+@app.get("/api/tech")
+def api_tech(t: str):
+    h = yf.Ticker(t).history(period="1y", interval="1d", auto_adjust=False).dropna(subset=["Close"])
+    c = h["Close"]
+    if len(c) < 30: return {}
+    p = float(c.iloc[-1]); ma, buy, sell = [], 0, 0
+    for n in (5, 10, 20, 50, 100, 200):
+        if len(c) < n: continue
+        s, e = float(c.tail(n).mean()), float(c.ewm(span=n, adjust=False).mean().iloc[-1])
+        b = (p > s) + (p > e); buy += b; sell += 2 - b
+        ma.append(dict(n=n, sma=round(s, 2), ema=round(e, 2), sig="Buy" if b == 2 else "Sell" if b == 0 else "Neutral"))
+    m = c.ewm(span=12, adjust=False).mean() - c.ewm(span=26, adjust=False).mean(); sg = m.ewm(span=9, adjust=False).mean()
+    if m.iloc[-1] > sg.iloc[-1]: buy += 1
+    else: sell += 1
+    r = rsi(c); neu = 0
+    if r > 70: sell += 1
+    elif r < 30: buy += 1
+    else: neu += 1
+    H_, L_, C_ = float(h["High"].iloc[-2]), float(h["Low"].iloc[-2]), float(h["Close"].iloc[-2]); pp = (H_ + L_ + C_) / 3
+    tot = max(1, buy + sell + neu); sc_ = (buy - sell) / tot
+    return dict(t=t, ma=ma, rsi=round(r, 1), macd=round(float(m.iloc[-1]), 2), msig=round(float(sg.iloc[-1]), 2), buy=buy, sell=sell, neu=neu,
+                view="Bullish" if sc_ > .3 else "Bearish" if sc_ < -.3 else "Neutral",
+                piv=dict(s2=round(pp - (H_ - L_), 2), s1=round(2 * pp - H_, 2), pp=round(pp, 2), r1=round(2 * pp - L_, 2), r2=round(pp + (H_ - L_), 2)))
+
+@app.get("/api/stocknews")
+def api_stocknews(q: str):
+    if q in _snc and time.time() - _snc[q][0] < 300: return _snc[q][1]
+    items = []
+    try:
+        u = "https://news.google.com/rss/search?q=" + urllib.parse.quote(q + " stock") + "&hl=en-IN&gl=IN&ceid=IN:en"
+        root = ET.fromstring(urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=10).read())
+        for it in list(root.iter("item"))[:20]:
+            ti = html.unescape((it.findtext("title") or "").strip())
+            try: ts = parsedate_to_datetime(it.findtext("pubDate")).timestamp()
+            except Exception: ts = time.time()
+            items.append(dict(t=ti, ts=ts, sc=sc.headline_score(ti), link=it.findtext("link"), src=it.findtext("source") or ""))
+    except Exception: pass
+    items.sort(key=lambda a: -a["ts"])
+    if items: _snc[q] = (time.time(), items)
+    return items
+
+@app.get("/api/events")
+def api_events(t: str):
+    base, ev = t.split(".")[0], []
+    if t.endswith(".NS"):
+        for kind, p in (("Event", "event-calendar?index=equities&symbol="), ("Corporate action", "corporates-corporateActions?index=equities&symbol=")):
+            try:
+                r = nse(p + urllib.parse.quote(base), tries=1)
+                for x in (r if isinstance(r, list) else [])[:15]:
+                    ev.append(dict(kind=kind, date=x.get("date") or x.get("exDate") or "", text=x.get("purpose") or x.get("subject") or "", more=x.get("bm_desc") or ""))
+            except Exception: pass
+    if not ev:
+        tk = yf.Ticker(t)
+        try:
+            for k, v in (tk.calendar or {}).items():
+                v = v[0] if isinstance(v, (list, tuple)) and v else v
+                if v: ev.append(dict(kind="Upcoming", date=str(v), text=k))
+        except Exception: pass
+        try:
+            for d_, v in tk.dividends.tail(5).items(): ev.append(dict(kind="Dividend", date=d_.strftime("%Y-%m-%d"), text="Dividend %s per share" % round(float(v), 2)))
+            for d_, v in tk.splits.tail(3).items(): ev.append(dict(kind="Split", date=d_.strftime("%Y-%m-%d"), text="Split %s" % v))
+        except Exception: pass
+    return ev
+
 
 @app.get("/api/ipo")
 def api_ipo():

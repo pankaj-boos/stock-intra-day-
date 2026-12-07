@@ -22,12 +22,19 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--bg);bor
 nav div{flex:1;text-align:center;font-size:11px;color:var(--mu);cursor:pointer}nav b{display:block;font-size:20px}nav .on{color:var(--g);font-weight:700}
 label{font-size:13px;color:var(--mu);display:block;margin:8px 0 3px}input{width:100%}
 #md{display:none;position:fixed;inset:0;background:var(--bg);z-index:20;overflow:auto;padding:env(safe-area-inset-top) 16px 30px}#md>div{max-width:820px;margin:auto}#cv{width:100%;height:340px}
+.tabs{display:flex;gap:22px;border-bottom:1px solid var(--b);margin:14px 0 6px;overflow-x:auto}.tabs span{padding:10px 0;color:var(--mu);font-weight:600;cursor:pointer;white-space:nowrap}.tabs .on{color:var(--hd);border-bottom:2px solid var(--hd)}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}.kv div{display:flex;justify-content:space-between;gap:8px;padding:11px 0;border-bottom:1px solid var(--b)}.kv span{color:var(--mu)}.kv b{color:var(--hd);font-weight:600}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 8px;margin:18px 0}.g3 small{display:block;color:var(--mu);font-size:12px;font-weight:400}.g3 div{color:var(--hd);font-weight:600}
+#rg button{padding:6px 10px;font-size:13px}#cv{height:300px}details summary{cursor:pointer}
 </style></head><body>
 <header><h1>📈 Stock Radar <span class="mu" id="tone"></span></h1></header>
 <main id="v"></main><nav id="nv"></nav>
-<div id="md"><div><div class="row" style="justify-content:space-between"><button onclick="cl()">← Back</button><b id="mt" style="color:var(--hd)"></b><span><button onclick="addpf()">＋ Portfolio</button> <button id="st" onclick="star()">☆</button></span></div>
-<div id="mp" style="font-size:24px;font-weight:700;color:var(--hd)"></div><div class="row" id="rg"></div><div id="cv"></div><div id="dt"></div>
-<p class="mu">Yahoo Finance data; NSE/BSE can be a few minutes delayed. Chart refreshes every 15 s while the market is open. Screening aid, not investment advice.</p></div></div>
+<div id="md"><div>
+<div class="row" style="justify-content:space-between;align-items:center"><button onclick="cl()">←</button><span><button onclick="addpf()">＋ Portfolio</button> <button id="st" onclick="star()">☆</button></span></div>
+<div class="mu" id="msub"></div><div id="mt" style="font-size:20px;font-weight:700;color:var(--hd)"></div>
+<div id="mp" style="font-size:32px;font-weight:700;color:var(--hd);transition:color .3s"></div><div id="mch"></div>
+<div id="cv"></div><div class="row" id="rg"></div><div id="hold"></div><div id="dt"></div>
+<p class="mu">Price: NSE live quote for NSE stocks when reachable, otherwise Yahoo Finance (can lag). Fundamentals: Yahoo / Screener / NSE. Screening aid, not investment advice.</p></div></div>
 <script>
 const $=s=>document.querySelector(s),K='sr_cfg',SFX={IN:'.NS',US:'',UK:'.L'};
 let cfg=Object.assign({m:'IN',base:'',min:3,lo:'',hi:'',cap:'',extra:'',days:1,tab:'E',notif:false,wl:['RELIANCE.NS','TCS.NS'],pf:[]},JSON.parse(localStorage.getItem(K)||'{}'));
@@ -84,29 +91,80 @@ function settings(v){v.innerHTML=bk()+`<div class="c"><label>Server URL (blank =
 <p class="mu">Background phone alerts come from the server via the ntfy app. In-app alerts work while the app is open.</p></div>`;
  $('#n').onclick=async()=>{cfg.notif=!cfg.notif;if(cfg.notif)cfg.notif=(await Notification.requestPermission())=='granted';save();settings(v)};
  $('#s').onclick=()=>{cfg.base=$('#a').value.replace(/\/$/,'');cfg.min=+$('#b').value||3;cfg.lo=$('#c').value;cfg.hi=$('#d').value;cfg.cap=$('#e').value;cfg.extra=$('#f2').value;cfg.tab='S';save();go()}}
-let CH,CT,CR='1d',CI,cs,vs,LP,DT,CLIVE=true,TK=0,CL,LC,OFF=0,TB=0;
-$('#rg').innerHTML=[['1d','1D live'],['5d','5D'],['1mo','1M'],['6mo','6M'],['1y','1Y'],['5y','5Y']].map(([r,l])=>`<button data-r="${r}" onclick="setR('${r}')">${l}</button>`).join('');
-async function chart(t,n){CT=t;LP=null;DT=null;$('#md').style.display='block';$('#mt').textContent=n||t;$('#st').textContent=cfg.wl.includes(t)?'★':'☆';$('#dt').innerHTML='<p class="mu">Loading details…</p>';
- if(!CH){const dk=matchMedia('(prefers-color-scheme:dark)').matches,gc=dk?'#26262c':'#eeeef2';CH=LightweightCharts.createChart($('#cv'),{height:340,layout:{background:{color:'transparent'},textColor:dk?'#c8d3e8':'#44475b'},grid:{vertLines:{color:gc},horzLines:{color:gc}},timeScale:{timeVisible:true,secondsVisible:false},rightPriceScale:{borderVisible:false}});
+let CH,CT,CR='1d',CI,cs,vs,ls,PL,LP,PCV,RB=null,RL='1D',DT,CLIVE=true,TK=0,CL,LC,OFF=0,TB=0,DTAB='O',TECH,NEWS,EVT,FM='q',FI=null,SQ=null,CM=cfg.cm||'L';
+const RLB={'1d':'1D','5d':'1W','1mo':'1M','3mo':'3M','6mo':'6M','1y':'1Y','5y':'5Y','max':'All'};
+$('#rg').innerHTML=Object.entries(RLB).map(([r,l])=>`<button data-r="${r}" onclick="setR('${r}')">${l}</button>`).join('')+'<button id="cm" onclick="cmode()"></button>';
+const IN_=()=>/\.(NS|BO)$/.test(CT),CUR=()=>IN_()?'₹':/\.L$/.test(CT)?'':'$',esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const chg=(a,b)=>a==null||!b?null:(a-b)/Math.abs(b)*100,gp=g=>g==null?'':`<span class="${g>=0?'B':'S'}">${g>=0?'+':''}${g.toFixed(2)}%</span>`;
+async function chart(t,n){CT=t;LP=null;PCV=null;RB=null;DT=null;TECH=null;NEWS=null;EVT=null;FI=null;SQ=null;DTAB='O';$('#md').style.display='block';$('#md').scrollTop=0;
+ $('#mt').textContent=n||t;$('#msub').textContent=t.replace(/\.NS$/,' · NSE').replace(/\.BO$/,' · BSE');$('#mp').innerHTML='…';$('#mch').innerHTML='';$('#hold').innerHTML='';$('#st').textContent=cfg.wl.includes(t)?'★':'☆';$('#dt').innerHTML='<p class="mu">Loading details…</p>';
+ if(!CH){const dk=matchMedia('(prefers-color-scheme:dark)').matches,gc=dk?'#26262c':'#eeeef2';CH=LightweightCharts.createChart($('#cv'),{height:300,layout:{background:{color:'transparent'},textColor:dk?'#c8d3e8':'#44475b'},grid:{vertLines:{visible:false},horzLines:{color:gc}},timeScale:{timeVisible:true,secondsVisible:false},rightPriceScale:{borderVisible:false}});
+  ls=CH.addLineSeries({color:'#00b386',lineWidth:2,priceLineVisible:false,lastValueVisible:false});
   cs=CH.addCandlestickSeries({upColor:'#00b386',downColor:'#eb5b3c',wickUpColor:'#00b386',wickDownColor:'#eb5b3c',borderVisible:false});vs=CH.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:''});vs.priceScale().applyOptions({scaleMargins:{top:.8,bottom:0}});
   new ResizeObserver(()=>CH.applyOptions({width:$('#cv').clientWidth})).observe($('#cv'))}
- setR(CR);clearInterval(CI);TK=0;CLIVE=true;clearInterval(CL);CI=setInterval(tick,1000);CL=setInterval(()=>{TK++;if(CLIVE||TK%4==0)load(false)},60000);try{DT=await J('/api/detail?t='+encodeURIComponent(t))}catch(e){}showDet()}
+ applyMode();setR(CR);clearInterval(CI);TK=0;CLIVE=true;clearInterval(CL);CI=setInterval(tick,1000);CL=setInterval(()=>{TK++;if(CLIVE||TK%4==0)load(false)},60000);
+ try{DT=await J('/api/detail?t='+encodeURIComponent(t))}catch(e){DT={}}
+ if(CT!=t)return;if(DT.name&&(!n||n==t.replace(/\.(NS|BO|L)$/,'')))$('#mt').textContent=DT.name;showDet();loadNews()}
+function applyMode(){cs.applyOptions({visible:CM=='C'});vs.applyOptions({visible:CM=='C'});ls.applyOptions({visible:CM=='L'});$('#cm').textContent=CM=='L'?'🕯 Candles':'📈 Line'}
+function cmode(){CM=CM=='L'?'C':'L';cfg.cm=CM;save();applyMode()}
+function hdr(p,src){if(p==null)return;const b=RB,ch=b?p-b:null,k=ch>=0?'B':'S';$('#mp').innerHTML=CUR()+f(p);
+ $('#mch').innerHTML=b?`<span class="${k}">${ch>=0?'+':''}${ch.toFixed(2)} (${ch>=0?'+':''}${(ch/b*100).toFixed(2)}%)</span> <span class="mu">${RL} · ${src||''} ${new Date().toLocaleTimeString()}</span>`:`<span class="mu">${src||''}</span>`;
+ ls.applyOptions({color:ch==null||ch>=0?'#00b386':'#eb5b3c'});hold()}
+function hold(){const H=cfg.pf.filter(x=>x.t==CT),e=$('#hold');if(!H.length||LP==null){e.innerHTML='';return}const q=H.reduce((a,x)=>a+x.q,0),cost=H.reduce((a,x)=>a+x.q*x.a,0),cur=q*LP,pl=cur-cost;
+ e.innerHTML=`<div class="c" style="display:flex;justify-content:space-between;gap:8px"><div><b style="color:var(--hd)">${f(q)} shares</b><div class="mu">Avg price ${CUR()}${f(cost/q)}</div></div><div style="text-align:right"><b style="color:var(--hd)">${CUR()}${f(cur)}</b><div class="${pl>=0?'B':'S'}">${pl>=0?'+':''}${f(pl)} (${(pl/cost*100).toFixed(2)}%)</div></div></div>`}
 async function tick(){if(TB||document.hidden||!CLIVE)return;TB=1;try{const d=await J('/api/tick?t='+encodeURIComponent(CT));if(d.p!=null&&d.t==CT)liveUpd(d)}catch(e){}TB=0}
-function liveUpd(d){const pv=LP;LP=d.p;const m=$('#mp');m.innerHTML=f(d.p)+' <span class="'+(d.ch>=0?'B':'S')+'" style="font-size:15px">'+(d.ch>=0?'+':'')+d.ch+'%</span> <span class="mu" style="font-weight:400">'+new Date().toLocaleTimeString()+' · '+d.src+'</span>';
+function liveUpd(d){const pv=LP;LP=d.p;if(CR=='1d'&&d.pc)RB=PCV=d.pc;hdr(d.p,d.src);const m=$('#mp');
  if(pv!=null&&d.p!=pv){m.style.color=d.p>pv?'var(--g)':'var(--r)';setTimeout(()=>m.style.color='var(--hd)',500)}
- if(CR=='1d'&&LC){const t=Math.floor((Date.now()/1000+OFF)/60)*60;if(t==LC.time){LC.high=Math.max(LC.high,d.p);LC.low=Math.min(LC.low,d.p);LC.close=d.p}else if(t>LC.time&&t-LC.time<=300){LC={time:t,open:LC.close,high:d.p,low:d.p,close:d.p}}else return;cs.update(LC)}
- if(DT)showDet()}
-function setR(r){CR=r;document.querySelectorAll('#rg button').forEach(b=>b.className=b.dataset.r==r?'on':'');load(true)}
-async function load(fit){try{const d=await J('/api/chart?t='+encodeURIComponent(CT)+'&range='+CR);cs.setData(d.c);vs.setData(d.v);if(fit)CH.timeScale().fitContent();CLIVE=d.live===true;LC=d.c[d.c.length-1];OFF=d.off||0;const l=d.c[d.c.length-1];
- if(l){LP=l.close;const ch=d.pc?(l.close/d.pc-1)*100:0;$('#mp').innerHTML=f(l.close)+' <span class="'+(ch>=0?'B':'S')+'" style="font-size:15px">'+(ch>=0?'+':'')+ch.toFixed(2)+'%</span> <span class="mu" style="font-weight:400">'+(d.live===true?'🟢 live · '+new Date().toLocaleTimeString():d.live===false?'🔴 market closed · showing last session':'daily data')+'</span>';if(DT)showDet()}}catch(e){$('#mp').textContent='No data for this range'}}
-function showDet(){const d=DT||{};if(!d.hi||!d.lo)return $('#dt').innerHTML='<p class="mu">Details unavailable for this symbol.</p>';const p=LP||d.dh,pos=Math.max(0,Math.min(100,(p-d.lo)/(d.hi-d.lo)*100));
- $('#dt').innerHTML=`<div class="c"><b style="color:var(--hd)">52-week range</b><div class="bar"><i style="left:${pos}%"></i></div><div class="g"><div><small>52W low</small>${f(d.lo)}</div><div><small>Now</small>${f(p)}</div><div><small>52W high</small>${f(d.hi)}</div></div></div>
-<div class="c"><b style="color:var(--hd)">Bid / ask</b><div class="g"><div><small>Bid × qty</small>${f(d.bid)} × ${f(d.bs)}</div><div><small>Ask × qty</small>${f(d.ask)} × ${f(d.as_)}</div><div><small>Day range</small>${f(d.dl)}–${f(d.dh)}</div></div><p class="mu">Free data often shows empty or delayed bid/ask. Your broker shows the true order book.</p></div>
-<div class="c"><b style="color:var(--hd)">Shareholding</b><div class="g"><div><small>Promoters / insiders</small>${pc(d.ins)}</div><div><small>Institutions (FII + DII)</small>${pc(d.inst)}</div><div><small>Public / other</small>${d.ins!=null&&d.inst!=null?pc(Math.max(0,1-d.ins-d.inst)):'–'}</div></div><p class="mu">Separate FII and DII split: <a href="https://www.screener.in/company/${CT.replace(/\.(NS|BO)$/,'')}/" target="_blank">open on Screener ↗</a></p></div>
-<div class="c"><div class="g"><div><small>Market cap</small>${cap(d.cap)}</div><div><small>PE</small>${f(d.pe)}</div><div><small>Volume</small>${cap(d.vol)}</div></div></div>`}
+ if(CR=='1d'&&LC){const t=Math.floor((Date.now()/1000+OFF)/60)*60;if(t==LC.time){LC.high=Math.max(LC.high,d.p);LC.low=Math.min(LC.low,d.p);LC.close=d.p}else if(t>LC.time&&t-LC.time<=300){LC={time:t,open:LC.close,high:d.p,low:d.p,close:d.p}}else return;cs.update(LC);ls.update({time:LC.time,value:LC.close})}
+ if(DTAB=='O')perf()}
+function setR(r){CR=r;RL=RLB[r];document.querySelectorAll('#rg button[data-r]').forEach(b=>b.className=b.dataset.r==r?'on':'');load(true)}
+async function load(fit){try{const d=await J('/api/chart?t='+encodeURIComponent(CT)+'&range='+CR);if(!d.c.length)throw 0;cs.setData(d.c);vs.setData(d.v);ls.setData(d.c.map(x=>({time:x.time,value:x.close})));if(fit)CH.timeScale().fitContent();CLIVE=d.live===true;LC=d.c[d.c.length-1];OFF=d.off||0;
+ if(d.pc)PCV=d.pc;RB=CR=='1d'?PCV:d.c[0].open;if(PL){ls.removePriceLine(PL);PL=null}if(CR=='1d'&&PCV)PL=ls.createPriceLine({price:PCV,color:'#7c7e8c',lineWidth:1,lineStyle:2,axisLabelVisible:false});
+ LP=LC.close;hdr(LP,d.live===true?'🟢 live':d.live===false?'🔴 closed · last session':'daily');if(DTAB=='O')perf()}catch(e){$('#mp').textContent='No data for this range'}}
+function showDet(){if(!DT)return;const T=[['O','Overview'],['T','Technicals'],['N','News'],['E','Events']];
+ $('#dt').innerHTML=`<div class="tabs">${T.map(([k,n])=>`<span class="${DTAB==k?'on':''}" onclick="DTAB='${k}';showDet()">${n}</span>`).join('')}</div><div id="tb"></div>`;({O:tabO,T:tabT,N:tabN,E:tabE})[DTAB]()}
+function tabO(){const d=DT;if(!d||d.name==null&&d.p==null&&!d.hi){$('#tb').innerHTML='<p class="mu">Details unavailable for this symbol.</p>';return}
+ $('#tb').innerHTML='<div id="ins"></div><div id="pf"></div>'+fund()+'<div id="fin"></div>'+abt()+`<div id="shp">${shpH()}</div><div id="sim"></div>`;ins();perf();finc();sim()}
+function ins(){const e=$('#ins');if(!e)return;const d=DT,L=[],F=(d.fin||{}).q||[],p=LP!=null?LP:d.p;
+ if(F.length>=2){const a=F[F.length-1],b=F[F.length-2],g=chg(a.rev,b.rev);if(g!=null)L.push(['Financial',`Revenue ${g>=0?'up':'down'} ${Math.abs(g).toFixed(0)}% vs the previous quarter (${esc(a.p)}).`]);
+  const M=F.slice(-3).filter(x=>x.rev&&x.profit!=null).map(x=>x.profit/x.rev*100);if(M.length==3)L.push(['Financial',`Net profit margin ${Math.max(...M)-Math.min(...M)>15?'highly volatile: ':''}${M.map(m=>m.toFixed(0)+'%').join(' → ')} over 3 quarters.`])}
+ if(d.pe&&d.ind_pe)L.push(['Valuation',`P/E ${f(d.pe)} vs industry ${f(d.ind_pe)} (${(d.pe/d.ind_pe).toFixed(1)}x the industry).`]);
+ if(d.hi&&d.lo&&p){const pos=(p-d.lo)/(d.hi-d.lo)*100;L.push(['Price',`At ${pos.toFixed(0)}% of its 52-week range${p>=d.hi*.98?', near the 52-week high':p<=d.lo*1.02?', near the 52-week low':''}.`])}
+ if(d.ucp&&p&&p>=d.ucp*.98)L.push(['Circuit',`Within 2% of the upper circuit (${f(d.ucp)}).`]);if(d.lcp&&p&&p<=d.lcp*1.02)L.push(['Circuit',`Within 2% of the lower circuit (${f(d.lcp)}).`]);
+ const S=d.shp&&d.shp.q&&d.shp.q.length?d.shp.d[d.shp.q[d.shp.q.length-1]]:null;if(S&&S.Promoters!=null)L.push(['Shareholding',`Promoters hold ${f(S.Promoters)}%`+(S.FIIs!=null&&S.DIIs!=null?`; FII + DII together ${f(S.FIIs+S.DIIs)}%.`:'.')]);
+ if(NEWS&&NEWS.length){const T=NEWS.slice(0,6),b=T.filter(x=>x.sc>0).length,s=T.filter(x=>x.sc<0).length;L.push(['News',`${b} bullish and ${s} bearish of the last ${T.length} headlines. Latest: “${esc(T[0].t)}”`])}
+ e.innerHTML=L.length?`<div class="c"><b style="color:var(--hd)">💡 Insights</b> <span class="mu">rule-based summary of the data below, not AI or advice</span>${L.map(([k,v])=>`<div style="margin-top:10px"><b style="color:var(--hd)">${k}</b><div>${v}</div></div>`).join('')}</div>`:''}
+const rb=(a,b,p,l1,l2)=>{const pos=a==null||b==null||p==null||b==a?50:Math.max(0,Math.min(100,(p-a)/(b-a)*100));return `<div class="mu" style="display:flex;justify-content:space-between;margin-top:14px"><span>${l1}</span><span>${l2}</span></div><div style="display:flex;justify-content:space-between;color:var(--hd);font-weight:600"><span>${f(a)}</span><span>${f(b)}</span></div><div class="bar"><i style="left:${pos}%"></i></div>`};
+function perf(){const e=$('#pf');if(!e||!DT)return;const d=DT,p=LP!=null?LP:d.p,mn=(a,b)=>a==null?b:b==null?a:Math.min(a,b),mx=(a,b)=>a==null?b:b==null?a:Math.max(a,b),pcl=PCV||d.pc;
+ const G=[['Open',f(d.open)],['Prev. Close',f(pcl)],['Volume',f(d.vol)],['Lower circuit',f(d.lcp)],['Upper circuit',f(d.ucp)],['VWAP',f(d.vwap)]].filter(x=>x[1]!='–'||['Open','Prev. Close','Volume'].includes(x[0]));
+ e.innerHTML=`<h3>Performance</h3>`+rb(mn(d.dl,p),mx(d.dh,p),p,"Today's Low","Today's High")+rb(mn(d.lo,p),mx(d.hi,p),p,'52 Week Low','52 Week High')+`<div class="g3">${G.map(([a,b])=>`<div><small>${a}</small>${b}</div>`).join('')}</div>`}
+function fund(){const d=DT,R=[[['Mkt Cap',IN_()&&d.mcap?'₹'+f(d.mcap/1e7)+' Cr':cap(d.mcap)],['ROE',d.roe!=null?f(d.roe)+'%':'–']],[['P/E Ratio(TTM)',f(d.pe)],['EPS(TTM)',f(d.eps)]],[['P/B Ratio',f(d.pb)],['Div Yield',d.dy!=null?f(d.dy)+'%':'–']],[['Industry P/E',f(d.ind_pe)],['Book Value',f(d.bv)]],[['Debt to Equity',f(d.de)],['Face Value',f(d.fv)]]];
+ return `<h3>Fundamentals</h3><div class="kv">${R.flat().map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>`}
+function finc(){const e=$('#fin');if(!e)return;const A=(DT.fin||{})[FM]||[],F=A.slice(-5);if(!F.length){e.innerHTML='<h3>Financial performance</h3><p class="mu">Not available for this stock.</p>';return}
+ const i=FI==null||FI>=F.length?F.length-1:FI,a=F[i],b=i>0?F[i-1]:(A.length>F.length?A[A.length-F.length-1]:null),u=DT.unit||'',vals=F.flatMap(x=>[x.rev||0,x.profit||0]),lo=Math.min(0,...vals),hi=Math.max(0,...vals)||1,H=130,y=v=>H-(v-lo)/((hi-lo)||1)*H,
+ bar=(x,v,w,c)=>{const y1=y(Math.max(v,0)),y2=y(Math.min(v,0));return `<rect x="${x}" y="${y1}" width="${w}" height="${Math.max(2,y2-y1)}" rx="3" fill="${c}"/>`};
+ const svg=F.map((x,j)=>{const x0=14+j*62,s=j==i;return `<g onclick="FI=${j};finc()" style="cursor:pointer"><rect x="${x0-6}" y="0" width="60" height="${H+22}" fill="transparent"/>${bar(x0,x.rev||0,22,s?'#8a97b8':'#4a5068')}${bar(x0+25,x.profit||0,22,(x.profit||0)<0?'#eb5b3c':s?'#00b386':'#0b7a5e')}<text x="${x0+23}" y="${H+16}" font-size="11" text-anchor="middle" fill="${s?'currentColor':'#7c7e8c'}">${esc(x.p)}</text></g>`}).join('');
+ const gr=DT.growth&&DT.growth.lbl?`<div class="rw" style="cursor:default"><b>${DT.growth.lbl}</b><span>Revenue ${gp(DT.growth.rev)||'–'}</span><span>Profit ${gp(DT.growth.profit)||'–'}</span></div>`:'';
+ e.innerHTML=`<h3>Financial performance</h3><div class="row"><button class="${FM=='q'?'on':''}" onclick="FM='q';FI=null;finc()">Quarterly</button><button class="${FM=='y'?'on':''}" onclick="FM='y';FI=null;finc()">Yearly</button></div>
+ <div class="g" style="grid-template-columns:1fr 1fr;text-align:left"><div><small>${esc(a.p)} · REVENUE</small><b style="color:var(--hd);font-size:17px">${CUR()}${f(a.rev)} ${u}</b> ${gp(b?chg(a.rev,b.rev):null)}</div><div><small>PROFIT</small><b style="color:var(--hd);font-size:17px">${CUR()}${f(a.profit)} ${u}</b> ${gp(b?chg(a.profit,b.profit):null)}</div></div>
+ <svg viewBox="0 0 330 ${H+22}" style="width:100%;color:var(--tx)">${svg}</svg>${gr}`}
+const abt=()=>DT.about?`<details class="c"><summary><b style="color:var(--hd)">About company</b></summary><p>${esc(DT.about)}</p><div class="mu">${esc([DT.sector,DT.industry].filter(Boolean).join(' · '))}${/^https?:/.test(DT.web||'')?` · <a href="${esc(DT.web)}" target="_blank">website ↗</a>`:''}</div></details>`:'';
+function shpH(){const S=DT.shp;if(!S||!S.q||!S.q.length)return '';const j=SQ!=null&&SQ<S.q.length?SQ:S.q.length-1,d=S.d[S.q[j]]||{},C={Promoters:'#7c7ee0',Public:'#f59e0b',FIIs:'#38bdf8',DIIs:'#84cc16',Institutions:'#38bdf8',Government:'#a3a3a3'};
+ return `<h3>Shareholding pattern</h3><div class="row">${S.q.map((x,k)=>`<button class="${k==j?'on':''}" onclick="SQ=${k};sh()">${esc(x)}</button>`).join('')}</div>${Object.entries(d).filter(([k,v])=>v!=null).map(([k,v])=>`<div style="display:flex;align-items:center;gap:10px;margin:12px 0"><span style="width:92px">${k}</span><div style="flex:1;height:8px;background:var(--b);border-radius:9px"><div style="width:${Math.min(100,v)}%;height:8px;border-radius:9px;background:${C[k]||'#999'}"></div></div><b style="color:var(--hd);width:64px;text-align:right">${f(v)}%</b></div>`).join('')}`}
+function sh(){const e=$('#shp');if(e)e.innerHTML=shpH()}
+async function sim(){const t0=CT,P=DT.peers||[];if(!P.length)return;try{const r=await J('/api/quotes?t='+P.join(','));const e=$('#sim');if(CT!=t0||!e)return;e.innerHTML='<h3>Similar stocks</h3>'+r.filter(x=>x.p!=null).map(x=>rw(x.t,x.t.replace(/\.(NS|BO|L)$/,''),x.p,x.ch)).join('')}catch(e){}}
+async function loadNews(){const t0=CT;try{const r=await J('/api/stocknews?q='+encodeURIComponent((DT&&DT.name)||t0.replace(/\.(NS|BO|L)$/,'')));if(CT!=t0)return;NEWS=r;if(DTAB=='O')ins();if(DTAB=='N')tabN()}catch(e){NEWS=[];if(DTAB=='N')tabN()}}
+function tabN(){const N=NEWS;$('#tb').innerHTML=N==null?'<p class="mu">Loading news…</p>':N.length?N.map(a=>`<a class="c" style="display:block;color:inherit;text-decoration:none" href="${esc(a.link||'#')}" target="_blank"><div class="t"><span class="pill ${a.sc>0?'B':a.sc<0?'S':''}">${a.sc>0?'Bullish':a.sc<0?'Bearish':'Neutral'}</span><span class="mu">${new Date(a.ts*1000).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div><div style="margin:6px 0">${esc(a.t)}</div><div class="mu">${esc(a.src)}</div></a>`).join(''):'<div class="c mu">No recent news found.</div>'}
+async function tabE(){const t0=CT;$('#tb').innerHTML='<p class="mu">Loading…</p>';if(!EVT){try{EVT=await J('/api/events?t='+encodeURIComponent(t0))}catch(e){EVT=[]}}if(CT!=t0||DTAB!='E')return;
+ $('#tb').innerHTML=EVT.length?EVT.map(x=>`<div class="c"><div class="t"><span>${esc(x.text)}</span><span class="pill">${esc(x.kind)}</span></div><div class="mu">${esc(x.date)}${x.more?' · '+esc(x.more):''}</div></div>`).join(''):'<div class="c mu">No upcoming events or recent corporate actions found.</div>'}
+async function tabT(){const t0=CT;$('#tb').innerHTML='<p class="mu">Loading…</p>';if(!TECH||TECH.t!=t0){try{TECH=await J('/api/tech?t='+encodeURIComponent(t0))}catch(e){TECH=null}}if(CT!=t0||DTAB!='T')return;const x=TECH;
+ if(!x||!x.ma){$('#tb').innerHTML='<p class="mu">Technicals unavailable for this symbol.</p>';return}
+ $('#tb').innerHTML=`<div class="c"><div class="t"><span>Overall view</span><span class="${x.view=='Bullish'?'B':x.view=='Bearish'?'S':''}">${x.view}</span></div><div class="mu">${x.buy} buy · ${x.sell} sell · ${x.neu} neutral signals</div></div><div class="kv"><div><span>RSI (14)</span><b>${f(x.rsi)}</b></div><div><span>MACD / signal</span><b>${f(x.macd)} / ${f(x.msig)}</b></div></div>
+ <h3>Moving averages</h3>${x.ma.map(m=>`<div class="rw" style="cursor:default"><b>${m.n}-day</b><span class="mu">SMA ${f(m.sma)} · EMA ${f(m.ema)}</span><b class="${m.sig=='Buy'?'B':m.sig=='Sell'?'S':''}">${m.sig}</b></div>`).join('')}
+ <h3>Support / resistance (pivot, yesterday)</h3><div class="g3">${[['S2',x.piv.s2],['S1',x.piv.s1],['Pivot',x.piv.pp],['R1',x.piv.r1],['R2',x.piv.r2]].map(([a,b])=>`<div><small>${a}</small>${f(b)}</div>`).join('')}</div><p class="mu">Computed from Yahoo daily data. Screening aid, not advice.</p>`}
 function cl(){$('#md').style.display='none';clearInterval(CI);clearInterval(CL)}
 function star(){cfg.wl=cfg.wl.includes(CT)?cfg.wl.filter(x=>x!=CT):[...cfg.wl,CT];save();$('#st').textContent=cfg.wl.includes(CT)?'★':'☆'}
-function addpf(){const q=+prompt('Quantity bought?'),a=+prompt('Average buy price?');if(q>0&&a>0){cfg.pf.push({t:CT,q,a});save();alert('Added to portfolio')}}
+function addpf(){const q=+prompt('Quantity bought?'),a=+prompt('Average buy price?');if(q>0&&a>0){cfg.pf.push({t:CT,q,a});save();hold();alert('Added to portfolio')}}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 let MO=false,lastRef=0;go();setInterval(()=>{if(!document.hidden)quotes()},3000);setInterval(()=>{if(['S','E'].includes(cfg.tab)&&!document.hidden&&$('#md').style.display!='block'&&Date.now()-lastRef>=(MO?60000:600000))go(true)},15000);
 </script></body></html>
