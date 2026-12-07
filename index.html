@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1220"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg">
+<title>Stock Radar</title>
+<style>
+:root{--bg:#0b1220;--card:#131c2e;--tx:#e6edf7;--mu:#8a99b3;--g:#22c55e;--r:#ef4444;--b:#2a3550}
+@media(prefers-color-scheme:light){:root{--bg:#f4f6fb;--card:#fff;--tx:#14203a;--mu:#5b6985;--b:#d9e0ee}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{position:sticky;top:0;background:var(--bg);padding:12px 14px 6px;z-index:5;border-bottom:1px solid var(--b)}
+h1{font-size:19px;margin:0 0 8px}.row{display:flex;gap:6px;flex-wrap:wrap}
+button,select,input{background:var(--card);color:var(--tx);border:1px solid var(--b);border-radius:10px;padding:8px 12px;font:inherit}
+button.on{background:var(--g);color:#04210f;border-color:var(--g);font-weight:600}
+main{padding:10px 14px 60px;max-width:640px;margin:auto}
+.c{background:var(--card);border:1px solid var(--b);border-radius:14px;padding:12px;margin:10px 0}
+.t{display:flex;justify-content:space-between;align-items:center;font-weight:700}.B{color:var(--g)}.S{color:var(--r)}
+.g{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0;text-align:center}.g div{background:var(--bg);border-radius:8px;padding:6px}.g small{display:block;color:var(--mu);font-size:11px}
+.mu{color:var(--mu);font-size:12.5px}.pill{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--b)}
+a{color:inherit;text-decoration:none}label{font-size:13px;color:var(--mu);display:block;margin:8px 0 3px}input{width:100%}
+</style></head><body>
+<header><h1>📈 Stock Radar <span class="mu" id="tone"></span></h1>
+<div class="row" id="mk"></div>
+<div class="row" style="margin-top:6px"><button id="tS" class="on">Signals</button><button id="tN">News</button><button id="tC">Settings</button><button id="rf">🔄</button></div></header>
+<main id="v"></main>
+<script>
+const $=s=>document.querySelector(s),K='sr_cfg';
+let cfg=Object.assign({m:'IN',base:'',min:3,lo:'',hi:'',cap:'',extra:'',days:1,tab:'S',notif:false},JSON.parse(localStorage.getItem(K)||'{}'));
+const save=()=>localStorage.setItem(K,JSON.stringify(cfg)),api=p=>(cfg.base||'')+p;
+const seen=new Set(JSON.parse(sessionStorage.getItem('seen')||'[]'));
+function tabs(){['S','N','C'].forEach(t=>$('#t'+t).className=cfg.tab==t?'on':'');
+ $('#mk').innerHTML=['IN','US','UK'].map(m=>`<button class="${cfg.m==m?'on':''}" onclick="cfg.m='${m}';save();go()">${{IN:'🇮🇳 India',US:'🇺🇸 US',UK:'🇬🇧 UK'}[m]}</button>`).join('')}
+const tn=t=>t>0?'🟢 positive':t<0?'🔴 negative':'⚪ neutral';
+async function go(){tabs();const v=$('#v');
+ if(cfg.tab=='C')return settings();
+ v.innerHTML='<p class="mu">Loading…</p>';
+ try{ if(cfg.tab=='S')await sig(v);else await nws(v)}catch(e){v.innerHTML='<p class="mu">Could not reach server. Check Settings → Server URL.<br>'+e+'</p>'}}
+async function sig(v){const d=await(await fetch(api(`/api/scan?market=${cfg.m}&extra=${encodeURIComponent(cfg.extra)}`))).json();
+ $('#tone').textContent='news '+tn(d.tone);
+ let rows=d.signals.filter(r=>Math.abs(r.Score)>=cfg.min&&(r.Signal=='BUY'||r.Signal=='SELL'));
+ if(cfg.lo)rows=rows.filter(r=>r.Price>=+cfg.lo);if(cfg.hi)rows=rows.filter(r=>r.Price<=+cfg.hi);
+ v.innerHTML=`<p class="mu">${new Date(d.at*1000).toLocaleTimeString()} · ${d.headlines} fresh headlines · screening aid, not advice. Always use the stop-loss.</p>`+
+ (rows.map(r=>{const q=cfg.cap?Math.floor(cfg.cap/r.Price):0,k=r.Signal=='BUY'?'B':'S';
+  if(cfg.notif&&Notification.permission=='granted'){const id=r.Stock+r.Signal+new Date().toDateString();if(!seen.has(id)&&Math.abs(r.Score)>=4){seen.add(id);sessionStorage.setItem('seen',JSON.stringify([...seen]));
+   navigator.serviceWorker.ready.then(g=>g.showNotification(`${r.Signal} ${r.Stock}`,{body:`Range ${r.Cur}${r.From}–${r.To} · SL ${r.StopLoss} · Target ${r.Target}`,icon:'icon.svg'}))}}
+  return `<div class="c"><div class="t"><span class="${k}">${r.Signal=='BUY'?'🟢 BUY':'🔴 SELL'} ${r.Stock}</span><span class="pill">score ${r.Score}</span></div>
+  <div class="mu">Now ${r.Cur} ${r.Price}</div>
+  <div class="g"><div><small>${r.Signal} range</small>${r.From}–${r.To}</div><div><small>Stop-loss</small>${r.StopLoss}</div><div><small>Target</small>${r.Target}</div></div>
+  <div class="mu">${r.Why}${q?` · ≈${q} shares for your budget`:''}</div>
+  <div class="mu">VWAP ${r.VWAP} · big-volume price ${r['BigVolPrice(POC)']} · vol ${r.VolRatio}x</div>
+  ${r.News.length?`<div class="mu">📰 ${r.News.join(' | ')}</div>`:''}</div>`}).join('')||'<div class="c mu">No strong setups right now (or market closed). Lower the strictness in Settings.</div>')}
+async function nws(v){const d=await(await fetch(api(`/api/news?market=${cfg.m}&days=${cfg.days}`))).json();$('#tone').textContent='news '+tn(d.tone);
+ v.innerHTML=`<div class="row"><select onchange="cfg.days=+this.value;save();go()">${[[1,'Today'],[3,'3 days'],[7,'7 days'],[30,'30 days']].map(([a,b])=>`<option value="${a}" ${cfg.days==a?'selected':''}>${b}</option>`).join('')}</select></div>`+
+ (d.items.map(a=>`<a class="c" style="display:block" href="${a.link||'#'}" target="_blank"><div class="t"><span class="pill ${a.sc>0?'B':a.sc<0?'S':''}">${a.sc>0?'Bullish':a.sc<0?'Bearish':'Neutral'}</span><span class="mu">${new Date(a.ts*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div>
+ <div style="margin:6px 0">${a.t}</div><div class="mu">${a.src}${a.syms.length?' · Impacts: '+a.syms.join(', '):''}</div></a>`).join('')||'<div class="c mu">No news stored yet. Archive builds up as the server runs.</div>')}
+function settings(){$('#v').innerHTML=`<div class="c"><label>Server URL (blank = same site)</label><input id="a" value="${cfg.base}" placeholder="https://your-app.onrender.com">
+<label>Strictness (min score 2–6)</label><input id="b" type="number" min="2" max="6" value="${cfg.min}">
+<label>Only prices from</label><input id="c" type="number" value="${cfg.lo}"><label>Only prices up to</label><input id="d" type="number" value="${cfg.hi}">
+<label>My budget per trade (shows share count)</label><input id="e" type="number" value="${cfg.cap}">
+<label>Extra symbols (comma, e.g. TSLA or ZOMATO)</label><input id="f" value="${cfg.extra}">
+<div class="row" style="margin-top:12px"><button id="n">${cfg.notif?'🔔 Alerts ON':'🔕 Enable alerts'}</button><button id="s" class="on">Save</button></div>
+<p class="mu">Background phone alerts come from the server via the free ntfy app (see guide). In-app alerts work while the app is open.</p></div>`;
+ $('#n').onclick=async()=>{cfg.notif=!cfg.notif;if(cfg.notif)cfg.notif=(await Notification.requestPermission())=='granted';save();settings()};
+ $('#s').onclick=()=>{cfg.base=a.value.replace(/\/$/,'');cfg.min=+b.value||3;cfg.lo=c.value;cfg.hi=d.value;cfg.cap=e.value;cfg.extra=f.value;cfg.tab='S';save();go()}}
+$('#tS').onclick=()=>{cfg.tab='S';save();go()};$('#tN').onclick=()=>{cfg.tab='N';save();go()};$('#tC').onclick=()=>{cfg.tab='C';save();go()};$('#rf').onclick=go;
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+go();setInterval(()=>{if(cfg.tab!='C'&&!document.hidden)go()},300000);
+</script></body></html>
