@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Stock Radar: Market, Portfolio, Alerts, Calculators</title>
+<style>
+:root{--bg:#0b1220;--card:#121b2e;--line:#22304a;--tx:#e8eef9;--mut:#8b9ab5;--up:#00b386;--dn:#eb5b3c;--ac:#5367ff;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:720px;margin:0 auto;padding:12px}
+nav{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2}
+nav button{flex:none;background:none;border:1px solid var(--line);color:var(--mut);padding:8px 14px;border-radius:20px;font:inherit;cursor:pointer}
+nav button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+h2{font-size:16px;margin:18px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.idx{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.idx .card b{display:block;font-size:12px;color:var(--mut);font-weight:500}
+.idx .card span{font-size:18px;font-weight:600}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.row .l{min-width:0}.row .r{text-align:right;flex:none}
+.sym{font-weight:600}.sub{color:var(--mut);font-size:12px}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.rng{height:4px;background:var(--line);border-radius:2px;position:relative;margin:6px 0 2px;width:130px}
+.rng i{position:absolute;top:-3px;width:3px;height:10px;background:var(--tx);border-radius:2px}
+.tabs2{display:flex;gap:6px;margin-bottom:6px}
+.tabs2 button{flex:1;background:none;border:1px solid var(--line);color:var(--mut);padding:6px;border-radius:8px;font:inherit;cursor:pointer}
+.tabs2 button.on{color:var(--tx);border-color:var(--ac)}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:8px}
+input,select{background:var(--bg);border:1px solid var(--line);color:var(--tx);padding:9px;border-radius:8px;font:inherit;width:100%}
+.btn{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}
+.x{background:none;border:0;color:var(--mut);cursor:pointer;font-size:18px;padding:0 4px}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.sum b{display:block;font-size:12px;color:var(--mut);font-weight:500}.sum span{font-size:18px;font-weight:600}
+.note{background:#2a2410;border:1px solid #5b4b12;color:#f0d98a;border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:10px}
+.empty{color:var(--mut);padding:14px 0;text-align:center}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:8px 0}
+.bar i{display:block}
+label{display:block;font-size:13px;color:var(--mut)}label span{float:right;color:var(--tx)}
+input[type=range]{padding:0;margin:6px 0 12px}
+.click{cursor:pointer}
+button.card{font:inherit;color:inherit;text-align:left;width:100%}
+.row.click:hover{background:#0f1830}
+#ov{position:fixed;inset:0;background:var(--bg);z-index:8;overflow:auto;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+#ov .in{max-width:720px;margin:0 auto;padding:12px}
+.ch-h{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.ch-h .back{background:none;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer}
+.px{font-size:28px;font-weight:700}
+#chart{width:100%;height:auto;touch-action:none;display:block}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--up);margin-right:6px}
+@media (prefers-reduced-motion:no-preference){.live{animation:p 1.6s infinite}@keyframes p{50%{opacity:.3}}}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0));background:var(--ac);color:#fff;padding:12px;border-radius:10px;display:none;z-index:9;max-width:696px;margin:0 auto}
+@media (prefers-reduced-motion:no-preference){nav button{transition:background .15s}}
+</style>
+</head>
+<body>
+<main>
+  <div id="note"></div>
+  <nav id="nav" aria-label="Sections">
+    <button data-t="market" class="on">Market</button>
+    <button data-t="portfolio">Portfolio</button>
+    <button data-t="alerts">Alerts</button>
+    <button data-t="calc">Calculators</button>
+  </nav>
+  <section id="market"></section>
+  <section id="portfolio" hidden></section>
+  <section id="alerts" hidden></section>
+  <section id="calc" hidden></section>
+</main>
+<div id="ov" hidden></div>
+<div id="toast" role="status"></div>
+
+<script>
+/* ---------- CONFIG: change only this block to plug into your app ---------- */
+const CFG = {
+  // Return a URL that gives Yahoo's v8 chart JSON for a symbol (range=1y, interval=1d).
+  // Browsers block Yahoo directly (CORS), so point this at a proxy route on your Render server.
+  quoteUrl: s => `/api/yahoo?symbol=${encodeURIComponent(s)}&range=1y&interval=1d`,
+  refreshMs: 15000,
+  // Chart data for the live chart screen (same proxy idea as quoteUrl, but with range and interval).
+  chartUrl: (s,range,interval) => `/api/yahoo?symbol=${encodeURIComponent(s)}&range=${range}&interval=${interval}`,
+  indices: [['^NSEI','Nifty 50'],['^BSESN','Sensex'],['^NSEBANK','Bank Nifty'],['^CNXIT','Nifty IT'],['^IXIC','Nasdaq'],['^GSPC','S&P 500']],
+  universe: ['RELIANCE','TCS','HDFCBANK','INFY','ICICIBANK','SBIN','ITC','BHARTIARTL','LT','AXISBANK','KOTAKBANK','MARUTI','SUNPHARMA','TATAMOTORS','WIPRO','ADANIENT','HINDUNILVR','NTPC','ONGC','TITAN']
+};
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const fmt = n => (n==null||isNaN(n)) ? '-' : Number(n).toLocaleString('en-IN',{maximumFractionDigits:2,minimumFractionDigits:2});
+const sgn = n => n>=0 ? 'up' : 'dn';
+const pc = n => (n>=0?'+':'') + fmt(n) + '%';
+const full = s => /[.^]/.test(s) ? s.toUpperCase() : s.toUpperCase()+'.NS';
+const short = s => s.replace('.NS','').replace('.BO','');
+const store = {
+  get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},
+  set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+};
+let holdings = store.get('sr_holdings',[]), alerts = store.get('sr_alerts',[]);
+const Q = {}; let demo = false;
+
+/* ---------- data ---------- */
+function demoQuote(sym){
+  let h=0; for(const c of sym) h=(h*31+c.charCodeAt(0))>>>0;
+  const base = 200 + (h%4000), t = Date.now()/60000;
+  const price = base*(1+0.02*Math.sin(t/9+h)), prev = base*(1+0.015*Math.sin(h));
+  return {sym, price, prev, chg:price-prev, pct:(price-prev)/prev*100, hi52:base*1.35, lo52:base*0.72, dayHi:price*1.01, dayLo:price*0.99};
+}
+async function getQuote(sym){
+  try{
+    const r = await fetch(CFG.quoteUrl(sym)); if(!r.ok) throw 0;
+    const j = await r.json(), x = j.chart.result[0], m = x.meta, q = x.indicators.quote[0];
+    const cl = q.close.filter(v=>v!=null), hi = q.high.filter(v=>v!=null), lo = q.low.filter(v=>v!=null);
+    const price = m.regularMarketPrice ?? cl[cl.length-1];
+    const prev = cl.length>1 ? cl[cl.length-2] : m.chartPreviousClose;
+    return {sym, price, prev, chg:price-prev, pct:(price-prev)/prev*100,
+      hi52:m.fiftyTwoWeekHigh ?? Math.max(...hi), lo52:m.fiftyTwoWeekLow ?? Math.min(...lo),
+      dayHi:m.regularMarketDayHigh, dayLo:m.regularMarketDayLow};
+  }catch(e){ demo = true; return demoQuote(sym); }
+}
+async function refresh(){
+  const syms = new Set([...CFG.indices.map(i=>i[0]), ...CFG.universe.map(full), ...holdings.map(h=>h.sym), ...alerts.map(a=>a.sym)]);
+  demo = false;
+  await Promise.all([...syms].map(async s => { Q[s] = await getQuote(s); }));
+  $('note').innerHTML = demo ? '<div class="note">Showing sample prices. Point <code>CFG.quoteUrl</code> at your server\'s Yahoo route to see live data.</div>' : '';
+  checkAlerts(); render();
+}
+
+/* ---------- market ---------- */
+let mv = 'gain';
+function stockRow(s){
+  const q = Q[s]; if(!q) return '';
+  const pos = Math.max(0,Math.min(100,(q.price-q.lo52)/((q.hi52-q.lo52)||1)*100));
+  return `<div class="row click" data-open="${s}" data-name="${short(s)}" role="button" tabindex="0"><div class="l"><div class="sym">${short(s)}</div>
+    <div class="rng" title="52-week range"><i style="left:${pos}%"></i></div>
+    <div class="sub">52W ${fmt(q.lo52)} to ${fmt(q.hi52)}</div></div>
+    <div class="r"><div>₹${fmt(q.price)}</div><div class="${sgn(q.chg)}">${q.chg>=0?'+':''}${fmt(q.chg)} (${pc(q.pct)})</div></div></div>`;
+}
+function renderMarket(){
+  const idx = CFG.indices.map(([s,n])=>{const q=Q[s]; return q?`<button class="card click" data-open="${s}" data-name="${n}"><b>${n}</b><span>${fmt(q.price)}</span><div class="${sgn(q.chg)}">${pc(q.pct)}</div></button>`:''}).join('');
+  const list = CFG.universe.map(full).filter(s=>Q[s]);
+  const sorted = [...list].sort((a,b)=> mv==='gain' ? Q[b].pct-Q[a].pct : mv==='lose' ? Q[a].pct-Q[b].pct : (Q[b].price-Q[b].lo52)/(Q[b].hi52-Q[b].lo52) - (Q[a].price-Q[a].lo52)/(Q[a].hi52-Q[a].lo52));
+  const tabs = [['gain','Top gainers'],['lose','Top losers'],['hi','Near 52W high']].map(([k,l])=>`<button data-mv="${k}" class="${mv===k?'on':''}">${l}</button>`).join('');
+  $('market').innerHTML = `<h2>Indices</h2><div class="idx">${idx||'<div class="empty">Loading…</div>'}</div>
+    <h2>Stocks today</h2><div class="tabs2">${tabs}</div><div class="card">${sorted.slice(0,8).map(stockRow).join('')||'<div class="empty">Loading…</div>'}</div>`;
+  $('market').querySelectorAll('[data-mv]').forEach(b=>b.onclick=()=>{mv=b.dataset.mv;renderMarket()});
+}
+
+/* ---------- portfolio ---------- */
+function renderPortfolio(){
+  let inv=0,cur=0,day=0;
+  const rows = holdings.map((h,i)=>{
+    const q=Q[h.sym]; if(!q) return '';
+    const i0=h.qty*h.avg, c0=h.qty*q.price, d0=h.qty*q.chg; inv+=i0;cur+=c0;day+=d0;
+    const pl=c0-i0;
+    return `<div class="row"><div class="l"><div class="sym">${short(h.sym)}</div><div class="sub">${h.qty} @ ₹${fmt(h.avg)}</div></div>
+      <div class="r"><div>₹${fmt(c0)}</div><div class="${sgn(pl)}">${pl>=0?'+':''}${fmt(pl)} (${pc(pl/i0*100)})</div>
+      <div class="sub">Today <span class="${sgn(d0)}">${d0>=0?'+':''}${fmt(d0)}</span></div></div><button class="x" data-del="${i}" aria-label="Remove ${short(h.sym)}">×</button></div>`;
+  }).join('');
+  const tp = cur-inv;
+  $('portfolio').innerHTML = `<h2>Paper portfolio</h2>
+    <div class="sum"><div><b>Current value</b><span>₹${fmt(cur)}</span></div><div><b>Invested</b><span>₹${fmt(inv)}</span></div>
+    <div><b>Total returns</b><span class="${sgn(tp)}">${tp>=0?'+':''}${fmt(tp)}</span></div><div><b>1D returns</b><span class="${sgn(day)}">${day>=0?'+':''}${fmt(day)}</span></div></div>
+    <form id="hf"><input name="s" placeholder="Symbol (e.g. TCS)" required><input name="q" type="number" min="0.01" step="any" placeholder="Quantity" required><input name="a" type="number" min="0.01" step="any" placeholder="Avg price" required><button class="btn">Add holding</button></form>
+    <div class="card">${rows||'<div class="empty">Add a holding to track profit, loss and daily change.</div>'}</div>`;
+  $('hf').onsubmit = async e => { e.preventDefault(); const f=e.target;
+    const sym=full(f.s.value.trim()); holdings.push({sym,qty:+f.q.value,avg:+f.a.value}); store.set('sr_holdings',holdings);
+    if(!Q[sym]) Q[sym]=await getQuote(sym); render(); };
+  $('portfolio').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{holdings.splice(+b.dataset.del,1);store.set('sr_holdings',holdings);render()});
+}
+
+/* ---------- alerts ---------- */
+function renderAlerts(){
+  const rows = alerts.map((a,i)=>{const q=Q[a.sym];
+    return `<div class="row"><div class="l"><div class="sym">${short(a.sym)}</div><div class="sub">Alert when price is ${a.dir==='above'?'at or above':'at or below'} ₹${fmt(a.price)}${a.fired?' · triggered':''}</div></div>
+    <div class="r">${q?'₹'+fmt(q.price):''}</div><button class="x" data-del="${i}" aria-label="Delete alert">×</button></div>`}).join('');
+  $('alerts').innerHTML = `<h2>Price alerts</h2>
+    <form id="af"><input name="s" placeholder="Symbol (e.g. SBIN)" required><select name="d"><option value="above">Rises to</option><option value="below">Falls to</option></select><input name="p" type="number" min="0.01" step="any" placeholder="Price" required><button class="btn">Set alert</button></form>
+    <div class="card">${rows||'<div class="empty">No alerts yet. Alerts are checked each time prices refresh while this page is open.</div>'}</div>`;
+  $('af').onsubmit = async e => { e.preventDefault(); const f=e.target; const sym=full(f.s.value.trim());
+    if('Notification' in window && Notification.permission==='default') Notification.requestPermission();
+    alerts.push({sym,dir:f.d.value,price:+f.p.value,fired:false}); store.set('sr_alerts',alerts);
+    if(!Q[sym]) Q[sym]=await getQuote(sym); render(); };
+  $('alerts').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{alerts.splice(+b.dataset.del,1);store.set('sr_alerts',alerts);render()});
+}
+function toast(t){const el=$('toast');el.textContent=t;el.style.display='block';setTimeout(()=>el.style.display='none',6000)}
+function checkAlerts(){
+  let changed=false;
+  alerts.forEach(a=>{const q=Q[a.sym]; if(!q||a.fired) return;
+    if((a.dir==='above'&&q.price>=a.price)||(a.dir==='below'&&q.price<=a.price)){
+      a.fired=true; changed=true;
+      const msg=`${short(a.sym)} is ₹${fmt(q.price)}, ${a.dir==='above'?'above':'below'} your alert of ₹${fmt(a.price)}`;
+      toast(msg); try{ if(Notification.permission==='granted') new Notification('Stock Radar',{body:msg}) }catch(e){}
+    }});
+  if(changed) store.set('sr_alerts',alerts);
+}
+
+/* ---------- calculators ---------- */
+let mode='sip', cv={sip:[5000,12,10], lump:[100000,12,10]};
+function renderCalc(){
+  const [p,r,y]=cv[mode];
+  let invested, total;
+  if(mode==='sip'){ const i=r/1200,n=y*12; invested=p*n; total=i? p*((Math.pow(1+i,n)-1)/i)*(1+i) : invested; }
+  else { invested=p; total=p*Math.pow(1+r/100,y); }
+  const gain=total-invested, ip=invested/total*100;
+  const sl=(k,lab,min,max,step,val,unit)=>`<label>${lab}<span>${unit==='₹'?'₹'+fmt(val).replace('.00',''):val+unit}</span></label><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${val}">`;
+  $('calc').innerHTML = `<h2>Calculators</h2><div class="tabs2"><button data-m="sip" class="${mode==='sip'?'on':''}">Monthly SIP</button><button data-m="lump" class="${mode==='lump'?'on':''}">Lump sum</button></div>
+    <div class="card">${sl(0,mode==='sip'?'Monthly investment':'Total investment',mode==='sip'?500:10000,mode==='sip'?100000:10000000,mode==='sip'?500:10000,p,'₹')}
+    ${sl(1,'Expected return (p.a.)',1,30,0.5,r,'%')}${sl(2,'Time period',1,40,1,y,' yrs')}
+    <div class="bar"><i style="width:${ip}%;background:var(--ac)"></i><i style="width:${100-ip}%;background:var(--up)"></i></div>
+    <div class="row"><span class="sub">Invested amount</span><b>₹${fmt(invested)}</b></div>
+    <div class="row"><span class="sub">Estimated returns</span><b class="up">₹${fmt(gain)}</b></div>
+    <div class="row"><span class="sub">Total value</span><b>₹${fmt(total)}</b></div></div>
+    <p class="sub">Estimates assume a constant return. Real market returns vary.</p>`;
+  $('calc').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;renderCalc()});
+  $('calc').querySelectorAll('input[type=range]').forEach(el=>el.oninput=()=>{cv[mode][+el.dataset.k]=+el.value;renderCalc();const n=$('calc').querySelector(`[data-k="${el.dataset.k}"]`);n&&n.focus()});
+}
+
+/* ---------- live chart ---------- */
+const RANGES = {'1D':['1d','5m',75],'5D':['5d','15m',130],'1M':['1mo','1d',22],'6M':['6mo','1d',126],'1Y':['1y','1d',250],'5Y':['5y','1wk',260]};
+let cs = null, ctimer = null;
+async function getSeries(sym, rk){
+  const [range,interval,n] = RANGES[rk];
+  try{
+    const r = await fetch(CFG.chartUrl(sym,range,interval)); if(!r.ok) throw 0;
+    const x = (await r.json()).chart.result[0], c = x.indicators.quote[0].close, pts=[];
+    x.timestamp.forEach((t,i)=>{ if(c[i]!=null) pts.push([t*1000,c[i]]) });
+    if(pts.length<2) throw 0;
+    return {pts, base: rk==='1D' ? (x.meta.chartPreviousClose ?? pts[0][1]) : pts[0][1], demo:false};
+  }catch(e){
+    let h=0; for(const ch of sym) h=(h*31+ch.charCodeAt(0))>>>0;
+    const end = Q[sym]?.price ?? 1000, step = (rk==='1D'?300:rk==='5D'?900:rk==='1M'||rk==='6M'||rk==='1Y'?86400:604800)*1000;
+    let v=end, a=[]; for(let i=0;i<n;i++){ a.unshift([Date.now()-i*step, v]); h=(h*1103515245+12345)>>>0; v=v*(1+((h%2000)-1000)/1000*0.006); }
+    return {pts:a, base:a[0][1], demo:true};
+  }
+}
+function drawChart(d){
+  const W=600,H=260,pad=34, ys=d.pts.map(p=>p[1]), lo=Math.min(...ys,d.base), hi=Math.max(...ys,d.base), sp=(hi-lo)||1;
+  const X=i=>pad*0.3+i/(d.pts.length-1)*(W-pad*1.6), Y=v=>10+(1-(v-lo)/sp)*(H-30);
+  const last=ys[ys.length-1], col = last>=d.base ? 'var(--up)' : 'var(--dn)';
+  const line = d.pts.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('');
+  $('chart').innerHTML = `<defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${last>=d.base?'#00b386':'#eb5b3c'}" stop-opacity=".25"/><stop offset="1" stop-color="${last>=d.base?'#00b386':'#eb5b3c'}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${line}L${X(d.pts.length-1)} ${H-20}L${X(0)} ${H-20}Z" fill="url(#g)"/>
+    <line x1="0" x2="${W}" y1="${Y(d.base)}" y2="${Y(d.base)}" stroke="#8b9ab5" stroke-dasharray="3 4" opacity=".5"/>
+    <path d="${line}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>
+    <text x="4" y="12" fill="#8b9ab5" font-size="11">${fmt(hi)}</text><text x="4" y="${H-24}" fill="#8b9ab5" font-size="11">${fmt(lo)}</text>
+    <line id="cx" y1="0" y2="${H-20}" stroke="#e8eef9" opacity="0"/><circle id="cd" r="4" fill="${col}" opacity="0"/>`;
+  const intra = cs.rk==='1D'||cs.rk==='5D', svg=$('chart');
+  const tf = t => new Date(t).toLocaleString('en-IN', intra?{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short',year:'numeric'});
+  const move = ev => { const b=svg.getBoundingClientRect(), i=Math.max(0,Math.min(d.pts.length-1,Math.round(((ev.clientX-b.left)/b.width*W-pad*0.3)/(W-pad*1.6)*(d.pts.length-1))));
+    const p=d.pts[i]; $('cx').setAttribute('x1',X(i));$('cx').setAttribute('x2',X(i));$('cx').setAttribute('opacity','.5');
+    $('cd').setAttribute('cx',X(i));$('cd').setAttribute('cy',Y(p[1]));$('cd').setAttribute('opacity','1');
+    $('hov').textContent = `₹${fmt(p[1])} · ${tf(p[0])}`; };
+  svg.onpointermove = move; svg.onpointerdown = move;
+  svg.onpointerleave = () => { $('cx').setAttribute('opacity','0');$('cd').setAttribute('opacity','0');$('hov').textContent=''; };
+  const chg=last-d.base;
+  $('cpx').innerHTML = `₹${fmt(last)} <span class="${sgn(chg)}" style="font-size:15px">${chg>=0?'+':''}${fmt(chg)} (${pc(chg/d.base*100)})</span>`;
+  $('csub').innerHTML = (d.demo?'Sample data':'<span class="live"></span>'+(cs.rk==='1D'?'Live, updates every 15 s':'Updated '+new Date().toLocaleTimeString('en-IN')));
+}
+async function loadChart(){ if(!cs) return; const d = await getSeries(cs.sym, cs.rk); if(cs) drawChart(d); }
+function openChart(sym,name){
+  cs = {sym,name,rk:'1D'};
+  $('ov').hidden = false; document.body.style.overflow='hidden';
+  $('ov').innerHTML = `<div class="in"><div class="ch-h"><button class="back" id="cb">← Back</button><div><div class="sym">${name}</div><div class="sub">${short(sym)}</div></div></div>
+    <div class="px" id="cpx"></div><div class="sub" id="csub"></div><div class="sub" id="hov" style="min-height:18px"></div>
+    <svg id="chart" viewBox="0 0 600 260" role="img" aria-label="Price chart for ${name}"></svg>
+    <div class="tabs2" id="rk">${Object.keys(RANGES).map(k=>`<button data-rk="${k}" class="${k==='1D'?'on':''}">${k}</button>`).join('')}</div></div>`;
+  $('cb').onclick = closeChart; $('cb').focus();
+  $('rk').onclick = e => { const k=e.target.dataset.rk; if(!k) return; cs.rk=k;
+    $('rk').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.rk===k)); loadChart(); };
+  loadChart(); clearInterval(ctimer); ctimer = setInterval(()=>{ if(cs && cs.rk==='1D') loadChart(); }, CFG.refreshMs);
+}
+function closeChart(){ cs=null; clearInterval(ctimer); $('ov').hidden=true; $('ov').innerHTML=''; document.body.style.overflow=''; }
+document.addEventListener('click', e => { const t=e.target.closest('[data-open]'); if(t) openChart(t.dataset.open, t.dataset.name); });
+document.addEventListener('keydown', e => { if(e.key==='Escape'&&cs) closeChart();
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('.row[data-open]')){ e.preventDefault(); openChart(e.target.dataset.open,e.target.dataset.name); } });
+
+/* ---------- shell ---------- */
+function render(){ renderMarket(); renderPortfolio(); renderAlerts(); }
+$('nav').onclick = e => { const t=e.target.dataset.t; if(!t) return;
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  ['market','portfolio','alerts','calc'].forEach(s=>$(s).hidden = s!==t); };
+render(); renderCalc(); refresh(); setInterval(refresh, CFG.refreshMs);
+</script>
+</body>
+</html>
