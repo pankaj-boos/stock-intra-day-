@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1220"><link rel="manifest" href="/manifest.json"><link rel="icon" href="/icon.svg">
 <title>Stock Radar: Market, Portfolio, Alerts, Calculators</title>
 <style>
 :root{--bg:#0b1220;--card:#121b2e;--line:#22304a;--tx:#e8eef9;--mut:#8b9ab5;--up:#00b386;--dn:#eb5b3c;--ac:#5367ff;color-scheme:dark}
@@ -50,6 +51,7 @@ button.card{font:inherit;color:inherit;text-align:left;width:100%}
 .ch-h .back{background:none;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer}
 .px{font-size:28px;font-weight:700}
 #chart{width:100%;height:auto;touch-action:none;display:block}
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.sg .row{padding:8px 0}.fin{width:100%;border-collapse:collapse;font-size:13px}.fin th,.fin td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line)}.fin th:first-child,.fin td:first-child{text-align:left}.fin th{color:var(--mut);font-weight:500}
 .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--up);margin-right:6px}
 @media (prefers-reduced-motion:no-preference){.live{animation:p 1.6s infinite}@keyframes p{50%{opacity:.3}}}
 #toast{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0));background:var(--ac);color:#fff;padding:12px;border-radius:10px;display:none;z-index:9;max-width:696px;margin:0 auto}
@@ -79,6 +81,8 @@ const CFG = {
   // Return a URL that gives Yahoo's v8 chart JSON for a symbol (range=1y, interval=1d).
   // Browsers block Yahoo directly (CORS), so point this at a proxy route on your Render server.
   quoteUrl: s => `/api/yahoo?symbol=${encodeURIComponent(s)}&range=1y&interval=1d`,
+  batchUrl: syms => `/api/quotes?symbols=${encodeURIComponent(syms.join(','))}`, // all prices in one request
+  statsUrl: s => `/api/stats?symbol=${encodeURIComponent(s)}`, // PE, market cap, 52W, financials
   refreshMs: 15000,
   // Chart data for the live chart screen (same proxy idea as quoteUrl, but with range and interval).
   chartUrl: (s,range,interval) => `/api/yahoo?symbol=${encodeURIComponent(s)}&range=${range}&interval=${interval}`,
@@ -119,9 +123,16 @@ async function getQuote(sym){
   }catch(e){ demo = true; return demoQuote(sym); }
 }
 async function refresh(){
+  if(document.hidden && Object.keys(Q).length) return;
   const syms = new Set([...CFG.indices.map(i=>i[0]), ...CFG.universe.map(full), ...holdings.map(h=>h.sym), ...alerts.map(a=>a.sym)]);
   demo = false;
-  await Promise.all([...syms].map(async s => { Q[s] = await getQuote(s); }));
+  try{
+    const r = await fetch(CFG.batchUrl([...syms])); if(!r.ok) throw 0;
+    const j = await r.json(); let n = 0;
+    syms.forEach(s => { if(j[s]){ Q[s] = {sym:s, ...j[s]}; n++; } });
+    if(!n) throw 0;
+  }catch(e){ await Promise.all([...syms].map(async s => { Q[s] = await getQuote(s); })); }
+  if(!demo) store.set('sr_q', Q);
   $('note').innerHTML = demo ? '<div class="note">Showing sample prices. Point <code>CFG.quoteUrl</code> at your server\'s Yahoo route to see live data.</div>' : '';
   checkAlerts(); render();
 }
@@ -264,11 +275,27 @@ function openChart(sym,name){
   $('ov').innerHTML = `<div class="in"><div class="ch-h"><button class="back" id="cb">← Back</button><div><div class="sym">${name}</div><div class="sub">${short(sym)}</div></div></div>
     <div class="px" id="cpx"></div><div class="sub" id="csub"></div><div class="sub" id="hov" style="min-height:18px"></div>
     <svg id="chart" viewBox="0 0 600 260" role="img" aria-label="Price chart for ${name}"></svg>
-    <div class="tabs2" id="rk">${Object.keys(RANGES).map(k=>`<button data-rk="${k}" class="${k==='1D'?'on':''}">${k}</button>`).join('')}</div></div>`;
+    <div class="tabs2" id="rk">${Object.keys(RANGES).map(k=>`<button data-rk="${k}" class="${k==='1D'?'on':''}">${k}</button>`).join('')}</div><div id="stats"></div></div>`;
+  loadStats(sym);
   $('cb').onclick = closeChart; $('cb').focus();
   $('rk').onclick = e => { const k=e.target.dataset.rk; if(!k) return; cs.rk=k;
     $('rk').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.rk===k)); loadChart(); };
   loadChart(); clearInterval(ctimer); ctimer = setInterval(()=>{ if(cs && cs.rk==='1D') loadChart(); }, CFG.refreshMs);
+}
+const cr = v => v==null ? '-' : '₹'+(v/1e7).toLocaleString('en-IN',{maximumFractionDigits:0})+' Cr';
+async function loadStats(sym){
+  const q = Q[sym], el = $('stats'); if(!el) return;
+  let st = null;
+  if(!sym.startsWith('^')){ try{ const r = await fetch(CFG.statsUrl(sym)); if(r.ok) st = await r.json(); }catch(e){} }
+  if(!cs || cs.sym!==sym) return;
+  const hi = st?.hi52 ?? q?.hi52, lo = st?.lo52 ?? q?.lo52;
+  const items = [['Day low / high', q ? fmt(q.dayLo)+' / '+fmt(q.dayHi) : '-'], ['52W low / high', fmt(lo)+' / '+fmt(hi)]];
+  if(st){ items.push(['P/E ratio', fmt(st.pe)], ['Market cap', cr(st.marketCap)], ['EPS (TTM)', fmt(st.eps)], ['P/B ratio', fmt(st.pb)],
+    ['Book value', fmt(st.bookValue)], ['Dividend yield', st.divYield!=null ? fmt(st.divYield*100)+'%' : '-'], ['ROE', st.roe!=null ? fmt(st.roe*100)+'%' : '-'],
+    ['Profit margin', st.margin!=null ? fmt(st.margin*100)+'%' : '-'], ['Debt / equity', fmt(st.debtToEquity)], ['Beta', fmt(st.beta)]); }
+  const fin = st?.financials?.length ? `<h2>Financials (yearly)</h2><div class="card"><table class="fin"><tr><th>Year</th><th>Revenue</th><th>Net profit</th></tr>${st.financials.map(f=>`<tr><td>${f.year}</td><td>${cr(f.revenue)}</td><td class="${sgn(f.profit)}">${cr(f.profit)}</td></tr>`).join('')}</table></div>` : '';
+  const warn = (!st && !sym.startsWith('^')) ? '<div class="note">P/E, market cap and financials need the server route /api/stats. Run this with the included server.js.</div>' : '';
+  el.innerHTML = `${warn}<h2>${st?.name||cs.name}${st?.sector?` <span class="sub">· ${st.sector}</span>`:''}</h2><div class="card sg">${items.map(([a,b])=>`<div class="row"><span class="sub">${a}</span><b>${b}</b></div>`).join('')}</div>${fin}`;
 }
 function closeChart(){ cs=null; clearInterval(ctimer); $('ov').hidden=true; $('ov').innerHTML=''; document.body.style.overflow=''; }
 document.addEventListener('click', e => { const t=e.target.closest('[data-open]'); if(t) openChart(t.dataset.open, t.dataset.name); });
@@ -280,7 +307,10 @@ function render(){ renderMarket(); renderPortfolio(); renderAlerts(); }
 $('nav').onclick = e => { const t=e.target.dataset.t; if(!t) return;
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   ['market','portfolio','alerts','calc'].forEach(s=>$(s).hidden = s!==t); };
+Object.assign(Q, store.get('sr_q', {}));   // last prices show instantly, fresh ones replace them
 render(); renderCalc(); refresh(); setInterval(refresh, CFG.refreshMs);
+document.addEventListener('visibilitychange', () => { if(!document.hidden) refresh(); });
+if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script>
 </body>
 </html>
